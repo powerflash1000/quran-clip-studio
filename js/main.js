@@ -27,6 +27,7 @@ import { OBS } from './obs.js';
 import { THEMES, pick as pickOne } from './themes.js';
 import * as LLM from './llm.js';
 import * as KW from './keywords.js';
+import * as CMP from './compile.js';
 import * as SND from './sounds.js';
 import * as WT from './words.js';
 import { fetchFirst, imageViaProxy } from './net.js';
@@ -7981,6 +7982,123 @@ function setupKeywords() {
   };
 }
 
+// ===== 🎯 إعدادات جاهزة لكل منصة: المقاس + مكان الكلام بعيد عن أزرار التطبيق + تنبيه المدة =====
+const PLAT_PRESETS = {
+  shorts: { icon: '▶️', name: 'يوتيوب شورتس', aspect: '9:16', safeUI: true, max: 180, best: [15, 60], tip: 'لحد ٣ دقايق، وأحسن أداء من ١٥ لـ ٦٠ ثانية. حط كلمة البحث في العنوان.' },
+  tiktok: { icon: '🎵', name: 'تيك توك', aspect: '9:16', safeUI: true, max: 600, best: [15, 60], tip: 'أول ثانيتين هما كل حاجة. من ٣ لـ ٥ هاشتاجات مرتبطة بالمحتوى.' },
+  reels: { icon: '📸', name: 'ريلز إنستجرام وفيسبوك', aspect: '9:16', safeUI: true, max: 180, best: [15, 90], tip: 'لحد ٣ دقايق. الكلام بعيد عن الوصف اللي تحت وعن عمود اللايك.' },
+  snap: { icon: '👻', name: 'سناب سبوتلايت', aspect: '9:16', safeUI: true, max: 60, best: [10, 60], tip: 'لحد ٦٠ ثانية. جمهور سناب أغلبه في السعودية والخليج.' },
+  youtube: { icon: '📺', name: 'يوتيوب عادي (أفقي)', aspect: '16:9', safeUI: false, max: Infinity, best: [480, 3600], tip: 'من ٨ دقايق أو أكتر يوتيوب بيسمح بإعلانات في النص. اعمله بـ «📼 فيديو طويل من مقاطعي» وحط الفصول في الوصف.' },
+  fbfeed: { icon: '📘', name: 'فيسبوك فيد (مربع)', aspect: '1:1', safeUI: false, max: Infinity, best: [30, 180], tip: 'المربع بياخد مساحة أكبر في الفيد من الأفقي، والناس بتتفرج من غير صوت كتير (الكتابة مهمة).' },
+};
+function platformCheck() {
+  const k = state.style.platform, P = PLAT_PRESETS[k], tip = $('#plat-tip');
+  document.querySelectorAll('#plat-chips .btn').forEach(b => b.classList.toggle('on', b.dataset.plat === k));
+  if (!P) return;
+  const d = durCache?.duration || 0;
+  let msg = `${P.icon} <b>${P.name}</b>: ${P.tip}`;
+  if (d) {
+    const m = s => (s < 180 ? `${Q.arabicNum(Math.ceil(s))} ثانية` : s === Infinity ? '—' : `${Q.arabicNum(Math.round(s / 60))} دقيقة`);
+    if (d > P.max) msg += ` <span class="warn">⚠️ المقطع ${m(d)} — أطول من المسموح (${m(P.max)}). قصّره أو قسّمه سلسلة.</span>`;
+    else if (d < P.best[0] || d > P.best[1]) msg += ` <span class="warn">ℹ️ المقطع ${m(d)} — الأنسب هنا من ${m(P.best[0])} لـ ${m(P.best[1])}.</span>`;
+    else msg += ` ✅ المدة ${m(d)} مناسبة.`;
+  }
+  if (P.aspect !== state.style.aspect) msg += ` <span class="warn">المقاس اتغيّر من غير الزرار — دوس عليه تاني.</span>`;
+  if (tip.dataset.m !== msg) { tip.dataset.m = msg; tip.innerHTML = msg; }
+}
+function setupPlatforms() {
+  $('#plat-chips').innerHTML = Object.entries(PLAT_PRESETS).map(([k, p]) => `<button class="btn" type="button" data-plat="${k}">${p.icon} ${p.name}</button>`).join('');
+  $('#plat-chips').onclick = e => {
+    const b = e.target.closest('[data-plat]'); if (!b) return;
+    const P = PLAT_PRESETS[b.dataset.plat];
+    state.style.platform = b.dataset.plat;
+    state.style.aspect = P.aspect; state.style.safeUI = P.safeUI;
+    if ($('#quality').value === '2160' && !state.style.frame) $('#quality').value = '1080';
+    applyStyleToInputs(); persist(); scheduleDuration(); refreshPreview();
+    platformCheck();
+  };
+  platformCheck();
+  setInterval(platformCheck, 3000); // المدة بتتحسب بعد ما الكروت تتغيّر
+}
+
+// ===== 📼 فيديو طويل من مقاطعي =====
+function setupCompile() {
+  const dlg = $('#dlg-compile');
+  let clips = []; // {file, title, secs, w, h}
+  let ctrl = null;
+  const list = $('#cmp-list');
+  const opts = () => {
+    const [W, H] = $('#cmp-format').value.split('x').map(Number);
+    return { W, H, title: $('#cmp-title').value.trim(), channel: state.style.handle || state.style.channelName || '', intro: $('#cmp-intro').checked, cards: $('#cmp-cards').checked, outro: $('#cmp-outro').checked,
+      introSecs: 3.5, cardSecs: 2.5, outroSecs: 4, outroText: state.style.outroText || 'لو المقطع عجبك اشترك وفعّل الجرس 🔔',
+      c1: '#0f1a2b', c2: '#1f3346', accent: state.style.accent || '#f4d58d', font: `${state.style.textFont || 'Amiri'}, Amiri, serif` };
+  };
+  const render = () => {
+    list.innerHTML = clips.map((c, i) => `<li data-i="${i}"><b>${Q.arabicNum(i + 1)}</b><input type="text" value="${escapeHtml(c.title)}" data-t><span class="muted">${c.secs ? CMP.fmtTime(c.secs) : '…'}${c.w ? ` · ${c.w > c.h ? 'أفقي' : c.w < c.h ? 'رأسي' : 'مربع'}` : ''}${c.bad ? ' · ⚠️ ' + escapeHtml(c.bad) : ''}</span>
+      <button class="btn icon" type="button" data-up title="فوق">▲</button><button class="btn icon" type="button" data-down title="تحت">▼</button><button class="btn icon danger" type="button" data-del title="شيل">✕</button></li>`).join('');
+    const ok = clips.filter(c => c.secs && !c.bad);
+    const P = ok.length ? CMP.plan(ok, opts()) : null;
+    $('#cmp-total').textContent = P ? `⏱ المدة: ${CMP.fmtTime(P.total)} (${Q.arabicNum(ok.length)} مقطع). كل مشاهدة كاملة = ${(P.total / 3600).toFixed(2)} ساعة مشاهدة. التصدير بياخد تقريبًا ${Math.max(1, Math.round(P.total / 60 / 3))}–${Math.max(2, Math.round(P.total / 60 / 1.5))} دقيقة على كمبيوتر عادي.` : 'ضيف مقطعين أو أكتر.';
+    $('#cmp-go').disabled = ok.length < 1 || !!ctrl;
+  };
+  const addFiles = async files => {
+    for (const f of files) {
+      if (!/^video\//.test(f.type) && !/\.(mp4|webm|mov|mkv)$/i.test(f.name)) continue;
+      const c = { file: f, title: CMP.titleFromName(f.name), secs: 0 };
+      clips.push(c); render();
+      try { const p = await CMP.probe(f); Object.assign(c, p); if (!p.decodable) c.bad = 'المتصفح مش بيقدر يفك الفيديو ده'; } catch (e) { c.bad = e.message; }
+      render();
+    }
+  };
+  $('#btn-compile').onclick = () => { dlg.showModal(); render(); };
+  $('#cmp-close').onclick = () => { if (ctrl && !confirm('الفيديو لسه بيتعمل — توقّفه وتقفل؟')) return; ctrl?.abort(); dlg.close(); };
+  $('#cmp-files').onchange = () => { addFiles([...$('#cmp-files').files]); $('#cmp-files').value = ''; };
+  const drop = $('#cmp-drop');
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles([...e.dataTransfer.files]); };
+  list.oninput = e => { const li = e.target.closest('li'); if (li && e.target.matches('[data-t]')) clips[+li.dataset.i].title = e.target.value; };
+  list.onclick = e => {
+    const li = e.target.closest('li'); if (!li) return;
+    const i = +li.dataset.i;
+    if (e.target.closest('[data-del]')) clips.splice(i, 1);
+    else if (e.target.closest('[data-up]') && i > 0) [clips[i - 1], clips[i]] = [clips[i], clips[i - 1]];
+    else if (e.target.closest('[data-down]') && i < clips.length - 1) [clips[i + 1], clips[i]] = [clips[i], clips[i + 1]];
+    else return;
+    render();
+  };
+  ['cmp-format', 'cmp-intro', 'cmp-cards', 'cmp-outro'].forEach(id => { $('#' + id).onchange = render; });
+  $('#cmp-copy').onclick = async () => { try { await navigator.clipboard.writeText($('#cmp-chapters').value); $('#cmp-copy').textContent = '✅ اتنسخ'; setTimeout(() => { $('#cmp-copy').textContent = '📋 انسخ الفصول'; }, 1500); } catch { $('#cmp-chapters').select(); } };
+  $('#cmp-stop').onclick = () => ctrl?.abort();
+  $('#cmp-go').onclick = async () => {
+    const ok = clips.filter(c => c.secs && !c.bad);
+    if (!ok.length) return;
+    const o = opts();
+    const name = (o.title || 'فيديو طويل').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80);
+    let writable = null;
+    if (window.showSaveFilePicker) {
+      try { const h = await window.showSaveFilePicker({ suggestedName: `${name}.mp4`, types: [{ description: 'MP4', accept: { 'video/mp4': ['.mp4'] } }] }); writable = await h.createWritable(); }
+      catch { return; } // لغى الحفظ
+    } else if (CMP.plan(ok, o).total > 20 * 60 && !confirm('المتصفح ده مش بيكتب على الهارد مباشرة، فالفيديو هيتعمل في الذاكرة (ممكن يقفل لو طويل أوي). الأحسن Chrome أو Edge على الكمبيوتر.\n\nنكمّل؟')) return;
+    ctrl = new AbortController();
+    $('#cmp-stop').hidden = false; $('#cmp-done').hidden = true; render();
+    const st = $('#cmp-status'), t0 = Date.now();
+    try {
+      const r = await CMP.compile(ok, o, writable, (p, at) => {
+        const el = (Date.now() - t0) / 1000, left = p > 0.02 ? el / p - el : 0;
+        st.textContent = `⏳ ${Math.round(p * 100)}% — ${CMP.fmtTime(at)}${left ? ` · فاضل حوالي ${CMP.fmtTime(left)}` : ''}`;
+      }, ctrl.signal);
+      if (!writable && r.buffer) download(new Blob([r.buffer], { type: 'video/mp4' }), `${name}.mp4`);
+      st.textContent = `✅ اتعمل: ${CMP.fmtTime(r.secs)}. ارفعه على يوتيوب كفيديو عادي، وحط الفصول في الوصف.`;
+      $('#cmp-chapters').value = (o.title ? o.title + '\n\n' : '') + r.chapters;
+      $('#cmp-done').hidden = false;
+    } catch (e) {
+      try { await writable?.abort(); } catch { /* اتقفل */ }
+      st.textContent = e?.name === 'AbortError' ? '⏹ اتوقف.' : '❌ ' + (e?.message || e);
+    } finally { ctrl = null; $('#cmp-stop').hidden = true; render(); }
+  };
+}
+
 async function init() {
   status('تحميل نص المصحف…');
   await Promise.all([Q.loadQuran(), ensureFonts(), loadAzkar()]);
@@ -7997,6 +8115,8 @@ async function init() {
   setupStyle();
   setupMotion();
   setupKeywords();
+  setupCompile();
+  setupPlatforms();
   restoreMedia();
   setupReciters();
   setupAyahSearch();

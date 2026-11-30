@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Cairo:wght@400;700&family=El+Messiri:wght@400;700&family=Lalezar&family=Reem+Kufi:wght@400;700&family=Tajawal:wght@400;700&display=swap">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261127b">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261130a">
 </head>
 <body>
   <header class="topbar">
@@ -536,6 +536,11 @@
       <div class="card">
         <h2>⬇️ التصدير</h2>
         <div class="dup-warn" id="dup-warn" hidden></div>
+        <div class="plat-box">
+          <b>🎯 هتنزّله فين؟</b>
+          <div class="btn-row" id="plat-chips"></div>
+          <p class="hint" id="plat-tip">دوسة على المنصة بتظبط المقاس ومكان الكلام وبتقولك لو المدة مناسبة.</p>
+        </div>
         <div class="export-grid">
           <div>
             <h3>صوت</h3>
@@ -552,6 +557,7 @@
               <button class="btn" data-export="png" type="button">🖼️ صورة المقطع الحالي</button>
               <button class="btn" id="btn-post" type="button" title="كل النص (الآيات أو الدعاء كامل) في صورة واحدة على خلفية صورة — لبوستات فيسبوك وإنستجرام">🖼️ بوست صورة (النص كامل)</button>
               <button class="btn" id="btn-thumb" type="button" title="غلاف للشورتس والريلز وصورة يوتيوب">🖼️ صورة مصغّرة (Thumbnail)</button>
+              <button class="btn" id="btn-compile" type="button" title="جمّع كذا مقطع مختلف في فيديو واحد طويل بفصول — ساعات المشاهدة ليوتيوب">📼 فيديو طويل من مقاطعي</button>
             </div>
             <label class="inline">الدقة
               <select id="quality">
@@ -693,7 +699,7 @@
   </nav>
 
   <footer class="foot">
-    <div class="muted" id="app-version">الإصدار 20261127b</div>
+    <div class="muted" id="app-version">الإصدار 20261130a</div>
     نص المصحف: مجمع الملك فهد (QuranEnc) · التلاوات: EveryAyah.com و Islamic Network · الأحاديث: hadith-api ·
     الخط: KFGQPC Uthmanic Script HAFS · توقيت الكلمات: quran-align (Collin Fair, CC BY 4.0)
   </footer>
@@ -1648,6 +1654,41 @@
     </div>
   </dialog>
 
+
+  <dialog id="dlg-compile">
+    <div class="dlg">
+    <div class="row"><h2 class="grow">📼 فيديو طويل من مقاطعي (ليوتيوب)</h2><button class="btn icon" type="button" id="cmp-close" title="اقفل">✕</button></div>
+    <p class="hint">اختار الريلز اللي صدّرتها (أو أي فيديوهات بتاعتك)، وهيتجمعوا في فيديو واحد طويل: المقطع الرأسي بيتحط في النص وخلفيته نفس الفيديو متغبّش، وبين كل مقطع والتاني كارت بعنوانه، وفي الآخر «اشترك». ده بيجمّع <b>ساعات المشاهدة</b> اللي يوتيوب محتاجها للربح (٤٠٠٠ ساعة) — وكل جزء مختلف، مش نفس المقطع متكرر (يوتيوب بيرفض الربح على المحتوى المكرر).</p>
+    <div class="cmp-drop" id="cmp-drop">⬇️ اسحب الفيديوهات هنا، أو <label class="btn">📁 اختار فيديوهات<input type="file" id="cmp-files" accept="video/*" multiple hidden></label></div>
+    <ol class="cmp-list" id="cmp-list"></ol>
+    <div class="grid3">
+      <label class="span2">عنوان الفيديو <input type="text" id="cmp-title" placeholder="مثلًا: أدعية تريح القلب — ساعة كاملة"></label>
+      <label>الشكل
+        <select id="cmp-format">
+          <option value="1920x1080">أفقي 16:9 — 1080p (يوتيوب)</option>
+          <option value="1280x720">أفقي 16:9 — 720p (أسرع)</option>
+          <option value="1080x1920">رأسي 9:16 — 1080p</option>
+        </select>
+      </label>
+    </div>
+    <div class="row wrap">
+      <label class="check"><input type="checkbox" id="cmp-intro" checked> كارت أول بالعنوان</label>
+      <label class="check"><input type="checkbox" id="cmp-cards" checked> كارت بعنوان كل مقطع</label>
+      <label class="check"><input type="checkbox" id="cmp-outro" checked> كارت «اشترك» في الآخر</label>
+    </div>
+    <p class="hint" id="cmp-total"></p>
+    <div class="btn-row">
+      <button class="btn primary" id="cmp-go" type="button">📼 اعمل الفيديو الطويل</button>
+      <button class="btn ghost" id="cmp-stop" type="button" hidden>⏹ وقّف</button>
+      <span class="muted" id="cmp-status"></span>
+    </div>
+    <div id="cmp-done" hidden>
+      <h3>📑 فصول يوتيوب (انسخها في الوصف)</h3>
+      <textarea id="cmp-chapters" rows="6" readonly></textarea>
+      <div class="btn-row"><button class="btn" id="cmp-copy" type="button">📋 انسخ الفصول</button></div>
+    </div>
+    </div>
+  </dialog>
   <dialog id="dlg-ref">
     <div class="dlg">
       <div class="row">
@@ -1866,6 +1907,6 @@
     </li>
   </template>
 
-  <script type="module" src="js/main.js?v=20261127b"></script>
+  <script type="module" src="js/main.js?v=20261130a"></script>
 </body>
 </html>

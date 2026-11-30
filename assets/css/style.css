@@ -541,3 +541,16 @@ audio.full { width: 100%; margin: .4rem 0; }
 .key-row .kw span:hover { background: rgba(255,255,255,.12); }
 .key-row .kw span.on { color: #1b1200; font-weight: 700; box-shadow: 0 0 12px var(--kg, #f2b440); background: var(--kg, #f2b440); }
 .key-row .meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; font-size: 13px; opacity: .85; }
+
+/* 📼 فيديو طويل من مقاطعي */
+.cmp-drop { border: 2px dashed var(--line, #5556); border-radius: 12px; padding: 14px; text-align: center; margin: 8px 0; }
+.cmp-drop.over { border-color: var(--accent, #f2b440); background: rgba(242, 180, 64, .08); }
+.cmp-list { display: flex; flex-direction: column; gap: 6px; padding: 0; margin: 6px 0; list-style: none; max-height: 340px; overflow: auto; }
+.cmp-list li { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(0,0,0,.15); }
+.cmp-list li input { flex: 1; min-width: 120px; }
+.cmp-list li .muted { white-space: nowrap; font-size: 13px; }
+
+/* 🎯 المنصات */
+.plat-box { border: 1px solid var(--line, #5556); border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; }
+.plat-box .btn.on { outline: 2px solid var(--accent, #f2b440); }
+.plat-box .warn { color: #ffb224; }
