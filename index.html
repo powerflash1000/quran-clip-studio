@@ -8,8 +8,8 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Cairo:wght@400;700&family=El+Messiri:wght@400;700&family=Lalezar&family=Reem+Kufi:wght@400;700&family=Tajawal:wght@400;700&display=swap">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261201a">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Scheherazade+New:wght@400;700&family=Noto+Nastaliq+Urdu&family=Lateef&family=Mirza:wght@400;700&family=Cairo:wght@400;700&family=El+Messiri:wght@400;700&family=Lalezar&family=Reem+Kufi:wght@400;700&family=Tajawal:wght@400;700&display=swap">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261201b">
 </head>
 <body>
   <header class="topbar">
@@ -263,8 +263,12 @@
               <option value="color">لون واحد</option>
               <option value="media">صورة أو فيديو</option>
               <option value="motion">✨ موشن جرافيك بالذكاء الاصطناعي</option>
+              <option value="paper">📜 ورق (مسطّر، قديم، مكرمش، جورنال…)</option>
             </select>
           </label>
+          <label class="when-paper" hidden>شكل الورقة <select id="paper"></select></label>
+          <label class="when-paper" hidden><button class="btn" type="button" id="paper-new" title="نفس النوع بكرمشة ورسومات مختلفة">🎲 ورقة تانية</button></label>
+          <div class="when-paper span2" hidden><b>🖼️ أو ورق حقيقي (صور):</b><div class="paper-gallery"></div></div>
           <label class="when-color">اللون 1 <input type="color" id="color1"></label>
           <label class="when-gradient">اللون 2 <input type="color" id="color2"></label>
         </div>
@@ -335,6 +339,18 @@
           <label>📐 مكان الكلام <select id="textZone"></select></label>
           <label>🎨 لون الكلام <select id="textInk"></select></label>
           <label class="check span2"><input type="checkbox" id="hideText"> 🙈 من غير كتابة خالص في الفيديو كله (الخلفية والصوت بس — العلامة واللوجو بيفضلوا)</label>
+          <div class="key-box span2 hand-box">
+            <label class="check"><input type="checkbox" id="handwrite"> ✍️ <b>كتابة بخط اليد</b> — الآية بتتكتب قدامك بالقلم مع التلاوة</label>
+            <div class="when-hand grid2">
+              <label>الخط <select id="handFont"></select></label>
+              <label>القلم <select id="pen"></select></label>
+              <label>لون الحبر <select id="inkColor"></select></label>
+              <label class="check"><input type="checkbox" id="handInkwell"> 🫙 دواية حبر في الركن</label>
+              <div class="span2"><b>📜 اختار ورقة تكتب عليها:</b><div class="paper-gallery"></div>
+                <small class="muted">أو من «الخلفية ← 📜 ورق» (مسطّر، قديم، مكرمش، جورنال… مرسومين جوه البرنامج ومعاهم «🎲 ورقة تانية»).</small></div>
+              <p class="hint span2">كل كلمة بتتكتب في نفس لحظة ما القارئ بيقولها، والقلم ماشي على آخر حرف. أحلى حاجة مع خلفية «📜 ورق» أو صورة ورقة. الخطوط دي مش بتدعم علامات رسم المصحف، فالآيات بتتكتب «إملائي حديث» بنفس الكلمات والتشكيل (ممكن ترجّعها من «✍️ شكل كتابة الآيات»).</p>
+            </div>
+          </div>
           <div class="key-box span2">
             <label>✨ الكلمة المفتاحية تنوّر لحظة ما بتتقال
               <select id="keyGlow">
@@ -699,7 +715,7 @@
   </nav>
 
   <footer class="foot">
-    <div class="muted" id="app-version">الإصدار 20261201a</div>
+    <div class="muted" id="app-version">الإصدار 20261201b</div>
     نص المصحف: مجمع الملك فهد (QuranEnc) · التلاوات: EveryAyah.com و Islamic Network · الأحاديث: hadith-api ·
     الخط: KFGQPC Uthmanic Script HAFS · توقيت الكلمات: quran-align (Collin Fair, CC BY 4.0)
   </footer>
@@ -1909,6 +1925,6 @@
     </li>
   </template>
 
-  <script type="module" src="js/main.js?v=20261201a"></script>
+  <script type="module" src="js/main.js?v=20261201b"></script>
 </body>
 </html>

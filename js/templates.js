@@ -3,6 +3,7 @@ import { load, save } from './storage.js';
 // القالب = إعدادات الشكل والقارئ (من غير ملفات الخلفية نفسها)
 export const DEFAULT_STYLE = {
   aspect: '9:16',
+  handwrite: false, handFont: 'Aref Ruqaa', pen: 'reed', inkColor: '#1b1714', handInkwell: false, paper: 'lined', paperSeed: 7, // ✍️ خط اليد + 📜 الورق
   reciter: 'alafasy',
   translation: '',
   bgType: 'gradient',        // color | gradient | media

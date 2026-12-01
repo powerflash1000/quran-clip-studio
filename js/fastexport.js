@@ -196,7 +196,7 @@ export async function fastExportVideo(project, cfg, onProgress, onStage) {
     // + المقدمة/الخاتمة والانتقال بين الكروت بيتحركوا كل إطار
     const animWin = fr?.seg.kind === 'bumper' || (fr?.seg.group?.scroll && style.ayahLayout === 'scroll') ? 9e9 : Math.max(style.textAnim ? ENTER_SECS : 0, style.cardTrans ? TRANS_SECS : 0);
     // ✨ الكلمة المفتاحية بتنوّر وتتنفّس ← الطبقة بتتعاد كل إطار طول الكارت (وبنبعت الوقت حتى مع «الكلمات مع التلاوة»)
-    const keyAnim = !!style.keyGlow && !style.hideText && fr && age != null && fr.seg.kind !== 'bumper';
+    const keyAnim = (!!style.keyGlow || !!style.handwrite) && !style.hideText && fr && age != null && fr.seg.kind !== 'bumper';
     const entering = (animWin > 0 && fr && fr.count == null && age != null && age >= 0 && age < animWin + 1 / FPS) || keyAnim;
     if (next !== fi || entering) {
       fi = next;

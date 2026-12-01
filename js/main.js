@@ -28,6 +28,7 @@ import { THEMES, pick as pickOne } from './themes.js';
 import * as LLM from './llm.js';
 import * as KW from './keywords.js';
 import * as CMP from './compile.js';
+import * as HD from './hand.js';
 import * as SND from './sounds.js';
 import * as WT from './words.js';
 import { fetchFirst, imageViaProxy } from './net.js';
@@ -119,7 +120,7 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
   const st = playStyle();
   const reciter = findReciter(st.reciter);
   // توقيت الكلمات بيتحسب كمان مع «✨ الكلمة المفتاحية» عشان تنوّر في لحظة نطقها بالظبط
-  const wordSync = (st.wordMode && st.wordMode !== 'full') || !!st.keyGlow;
+  const wordSync = (st.wordMode && st.wordMode !== 'full') || !!st.keyGlow || !!st.handwrite;
   const segs = [];
   const jobs = [];
   try { await Q.setScript(st.script); } catch { await Q.setScript('uthmani'); }
@@ -3255,7 +3256,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop'];
 
 function applyStyleToInputs() {
   const st = state.style;
@@ -3288,9 +3289,11 @@ function loopNote() {
 function updateBgVisibility() {
   const t = state.style.bgType;
   document.querySelectorAll('.when-gradient').forEach(e => { e.hidden = t !== 'gradient'; });
-  document.querySelectorAll('.when-color').forEach(e => { e.hidden = t === 'media' || t === 'motion'; });
+  document.querySelectorAll('.when-color').forEach(e => { e.hidden = t === 'media' || t === 'motion' || t === 'paper'; });
   document.querySelectorAll('.when-media').forEach(e => { e.hidden = t !== 'media'; });
   document.querySelectorAll('.when-motion').forEach(e => { e.hidden = t !== 'motion'; });
+  document.querySelectorAll('.when-paper').forEach(e => { e.hidden = t !== 'paper'; });
+  document.querySelectorAll('.when-hand').forEach(e => { e.hidden = !state.style.handwrite; });
   if (t === 'motion') { const mb = document.querySelector('.media-box'); if (mb) mb.hidden = true; return; }
   // أزرار إضافة صورة/فيديو (رفع، خلفيات مجانية، ذكاء اصطناعي) ظاهرة دايمًا — أول ما تضيف حاجة الخلفية بتتحول لصورة/فيديو
   const box = document.querySelector('.media-box');
@@ -3311,6 +3314,8 @@ function setupStyle() {
   $('#wordStyle').innerHTML = opts(WORD_STYLES);
   $('#textAnim').innerHTML = opts(TEXT_ANIM);
   $('#textZone').innerHTML = opts(ZONES); $('#textInk').innerHTML = opts(INKS);
+  $('#handFont').innerHTML = opts(HD.HAND_FONTS); $('#pen').innerHTML = opts(HD.PENS); $('#inkColor').innerHTML = opts(HD.INK_COLORS); $('#paper').innerHTML = opts(HD.PAPERS);
+  $('#paper-new').onclick = () => { state.style.paperSeed = (state.style.paperSeed || 7) + 1; persist(); refreshPreview(); };
   $('#countSound').innerHTML = $('#ct-sound').innerHTML = Object.entries(ZS.REP_SOUNDS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
   $('#countNext').innerHTML = $('#ct-next').innerHTML = Object.entries(ZS.NEXT_SOUNDS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
   for (const [sel, btn] of [['#countSound', '#countSound-play'], ['#countNext', '#countNext-play'], ['#ct-sound', '#ct-sound-play'], ['#ct-next', '#ct-next-play']]) $(btn).onclick = () => ZS.previewSound($(sel).value);
@@ -3341,6 +3346,16 @@ function setupStyle() {
       if (k === 'loop') { renderLong(); scheduleDuration(); }
       if (k === 'wordSync') syncLbl();
       if (k === 'keyGlow') updateKeyUi();
+      if (k === 'handwrite') {
+        updateBgVisibility();
+        if (v) {
+          // الخطوط دي مش بتدعم علامات رسم المصحف ← إملائي حديث (نفس الكلمات)، وورق لو الخلفية لون
+          if (state.style.script !== 'imlaei') { state.style.script = 'imlaei'; $('#script').value = 'imlaei'; Q.setScript('imlaei').then(() => { renderBlocks(true); refreshPreview(); }).catch(() => {}); }
+          if (state.style.bgType === 'gradient' || state.style.bgType === 'color') { state.style.bgType = 'paper'; $('#bgType').value = 'paper'; updateBgVisibility(); }
+          ensureFonts(state.style).then(() => refreshPreview());
+        }
+      }
+      if (k === 'handFont') ensureFonts(state.style).then(() => refreshPreview());
       loopNote();
       persist();
       if (k === 'textFont') ensureFonts(state.style).then(() => refreshPreview());
@@ -8004,6 +8019,31 @@ function setupKeywords() {
   };
 }
 
+// ===== 📜 ورق حقيقي (صور اتولّدت بهيجزفيلد ومتخزّنة في assets/papers) =====
+const PAPER_PHOTOS = [
+  ['00-crumpled', 'مكرمش'], ['02-ironed', 'متطبّق ومكوي'], ['01-old', 'قديم محروق'], ['03-memory', 'ذكريات بورد'],
+  ['04-floral', 'ورد'], ['05-lined', 'كشكول مسطّر'], ['09-manuscript', 'مخطوطة بزخرفة'], ['08-desk', 'على المكتب بدواية'],
+  ['06-kraft', 'كرافت ولافندر'], ['07-newspaper', 'جورنال قديم'], ['10-bag', 'كيس ورق مكرمش'], ['11-pink', 'بمبي ناعم'],
+];
+function setupPaperGallery() {
+  const html = PAPER_PHOTOS.map(([f, n]) => `<button type="button" class="pg" data-paper="${f}" title="${n}"><img src="assets/papers/${f}.thumb.jpg" alt="" loading="lazy"><span>${n}</span></button>`).join('');
+  document.querySelectorAll('.paper-gallery').forEach(g => { g.innerHTML = html; });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('.paper-gallery [data-paper]'); if (!b) return;
+    const f = b.dataset.paper, name = PAPER_PHOTOS.find(p => p[0] === f)?.[1] || 'ورقة';
+    status(`⏳ بيحمّل «${name}»…`);
+    try {
+      const blob = await (await fetch(`assets/papers/${f}.jpg`)).blob();
+      setMedia(new File([blob], `ورقة-${f}.jpg`, { type: 'image/jpeg' }));
+      // الورق مايتغمّقش (الحبر غامق)، والخلفية بتبقى صورة
+      state.style.dim = 0; if ($('#dim')) $('#dim').value = 0;
+      state.style.bgType = 'media'; $('#bgType').value = 'media';
+      updateBgVisibility(); renderBgList(); persist(); refreshPreview();
+      status(`✅ ورقة «${name}» — شغّل «▶ معاينة» وشوف الكتابة.`);
+    } catch (err) { status('❌ مقدرتش أحمّل الورقة: ' + (err.message || err)); }
+  });
+}
+
 // ===== 🎯 إعدادات جاهزة لكل منصة: المقاس + مكان الكلام بعيد عن أزرار التطبيق + تنبيه المدة =====
 const PLAT_PRESETS = {
   shorts: { icon: '▶️', name: 'يوتيوب شورتس', aspect: '9:16', safeUI: true, max: 180, best: [15, 60], tip: 'لحد ٣ دقايق، وأحسن أداء من ١٥ لـ ٦٠ ثانية. حط كلمة البحث في العنوان.' },
@@ -8139,6 +8179,7 @@ async function init() {
   setupKeywords();
   setupCompile();
   setupPlatforms();
+  setupPaperGallery();
   restoreMedia();
   setupReciters();
   setupAyahSearch();

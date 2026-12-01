@@ -1,6 +1,7 @@
 import { lookLayers, lookVignette, drawBrand, drawBumper, drawCardTrans } from './brand.js';
 import { currentZone, ZONE_SRC, SAFE_UI, safeUIOn, textBgLum } from './zone.js';
 import { keysFor, tokens as keyTokens, KEY_CATS } from './keywords.js';
+import { drawPaper, drawPen, drawInkwell } from './hand.js';
 import { frameGeom, artRect, kbAt, kbAmount, drawWall, drawFrameBorder, drawPattern } from './frame.js';
 
 // رسم الشرائح (النص فوق الخلفية) على Canvas.
@@ -34,6 +35,7 @@ export async function ensureFonts(style) {
     document.fonts.load(`64px ${TEXT_FONT}`, 'حديث'),
     document.fonts.load(`bold 64px ${TEXT_FONT}`, 'حديث'),
     ...(tf !== TEXT_FONT ? [document.fonts.load(`64px ${tf}`, 'حديث'), document.fonts.load(`bold 64px ${tf}`, 'حديث')] : []),
+    ...(style?.handwrite ? [document.fonts.load(`64px '${style.handFont || 'Aref Ruqaa'}'`, 'بِسْمِ اللَّهِ')] : []),
   ].map(p => p.catch(() => null)));
 }
 
@@ -205,7 +207,7 @@ function stillCache(W, H, style, media) {
   const el = media?.el;
   if (el && !el.naturalWidth) return null;
   if (el && !elIds.has(el)) elIds.set(el, ++elSeq);
-  const key = [W, H, style.look, style.pattern, style.accent, style.bgType, style.color1, style.color2, el ? elIds.get(el) : 0, el?.naturalWidth || 0].join('|');
+  const key = [W, H, style.look, style.pattern, style.accent, style.bgType, style.paper, style.paperSeed, style.handInkwell, style.inkColor, style.color1, style.color2, el ? elIds.get(el) : 0, el?.naturalWidth || 0].join('|');
   let c = bgCache.get(key);
   if (!c) {
     c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -230,6 +232,9 @@ function paintBackground(ctx, W, H, style, media) {
     } else {
       ctx.fillStyle = style.color1; ctx.fillRect(0, 0, W, H);
     }
+  } else if (style.bgType === 'paper' && typeof document !== 'undefined') {
+    drawPaper(ctx, W, H, style.paper || 'lined', style.paperSeed || 7);
+    if (style.handInkwell) drawInkwell(ctx, W, H, style.inkColor || '#1b1714');
   } else if (style.bgType === 'gradient') {
     const g = ctx.createLinearGradient(0, 0, W * 0.3, H);
     g.addColorStop(0, style.color1);
@@ -607,6 +612,60 @@ function glowLines(ctx, lines, cx, y, size, lineH, map, style, visible) {
   lines.forEach((ln, li) => { idx = glowLine(ctx, ln, cx, y + size * lineH * (li + 0.5), size, idx, map, style, visible); });
 }
 
+// ===== ✍️ الكتابة بخط اليد: كل كلمة بتنكشف من اليمين للشمال في وقت نطقها، والقلم على حافة الحبر =====
+function handReveal(seg, texts, cur) {
+  // رقم الكلمة في النص المرسوم ← نسبة المكتوب منها (0..1)
+  const out = [];
+  let off = 0;
+  texts.forEach((tx, j) => {
+    const n = keyTokens(tx).length;
+    if (j < cur) for (let k = 0; k < n; k++) out[off + k] = 1;
+    else if (j > cur) for (let k = 0; k < n; k++) out[off + k] = 0;
+    else {
+      const times = kgTimes(seg, tx);
+      const dur = seg.end != null && seg.start != null ? seg.end - seg.start : (seg.silence || 3);
+      for (let k = 0; k < n; k++) {
+        if (seg.age == null) { out[off + k] = 1; continue; }
+        const t0 = (times[k] ?? 0) - 0.08, t1 = Math.max(t0 + 0.18, Math.min((times[k + 1] ?? dur * 0.97) - 0.04, t0 + 1.6));
+        out[off + k] = Math.max(0, Math.min(1, (seg.age - t0) / (t1 - t0)));
+      }
+    }
+    off += n;
+  });
+  return out;
+}
+function drawHand(ctx, lines, cx, y, size, lineH, seg, grp, style) {
+  const ink = style.inkColor || '#1b1714';
+  const rev = grp && !grp.scroll ? handReveal(seg, grp.texts, grp.idx) : handReveal(seg, [seg.text], 0);
+  ctx.save();
+  ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = ink;
+  // الحبر بيشرب في الورقة شوية
+  ctx.shadowColor = hexA(ink.startsWith('#') ? ink : '#1b1714', 0.35); ctx.shadowBlur = Math.max(0.8, size * 0.015); ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  const space = ctx.measureText(' ').width;
+  let idx = 0, pen = null;
+  lines.forEach((line, li) => {
+    const ws = line.split(' ');
+    const widths = ws.map(w => measureRtl(ctx, w));
+    let x = cx + (widths.reduce((a, b) => a + b, 0) + space * (ws.length - 1)) / 2;
+    const yy = y + size * lineH * (li + 0.5);
+    ws.forEach((w, k) => {
+      const r = rev[idx] ?? 1;
+      if (r >= 1) fillRtl(ctx, w, x, yy);
+      else if (r > 0) {
+        const edge = x - widths[k] * r;
+        ctx.save(); ctx.beginPath(); ctx.rect(edge - 1, yy - size * 1.6, x - edge + size * 0.4, size * 3.2); ctx.clip();
+        fillRtl(ctx, w, x, yy); ctx.restore();
+        // السن بيتحرك فوق وتحت مع الحروف
+        pen = { x: edge, y: yy + size * (0.12 + 0.16 * Math.sin(r * 23 + idx)) };
+      }
+      x -= widths[k] + space; idx++;
+    });
+  });
+  ctx.restore();
+  if (pen) drawPen(ctx, pen.x, pen.y, size, style.pen || 'reed', ink, seg.age || 0);
+}
+
 // 📜 عمود الآيات بيطلع لفوق: «خط القراءة» ثابت (٤٠٪ من المساحة) والكلام بيعدّي عليه بسرعة التلاوة —
 // اللي خلص بيطلع لفوق ويبهت، واللي جاي بيطلع من تحت. الآية الحالية بلون الكلام كامل والباقي باهت.
 const scrollCache = new WeakMap();
@@ -958,7 +1017,7 @@ export function drawOverlay(ctx, W, H, seg, style) {
   const TF = textFont(style);
   // 🖼️ مع البرواز: التعتيم والكلام واللوجو جوه اللوحة بس
   const R = artRect(W, H, style), framed = R.w !== W;
-  if (style.dim > 0) {
+  if (style.dim > 0 && style.bgType !== 'paper') { // الورق مايتغمّقش (الحبر غامق أصلًا)
     ctx.fillStyle = `rgba(0,0,0,${style.dim})`;
     ctx.fillRect(R.x, R.y, R.w, R.h);
   }
@@ -1012,10 +1071,11 @@ export function drawOverlay(ctx, W, H, seg, style) {
   if (!ink && !style.hideText) {
     let bl = null;
     if (style.bgType === 'motion') bl = 0.18; // مشاهد الموشن بتسيب مكان الكلام غامق
+    else if (style.bgType === 'paper') bl = style.paper === 'kraft' ? 0.6 : 0.88;
     else if (ZONE_SRC.el && style.bgType !== 'color' && style.bgType !== 'gradient') bl = textBgLum(ZONE_SRC.el);
     else if (style.color1) bl = style.bgType === 'gradient' && style.color2 ? (luma(style.color1) + luma(style.color2)) / 2 : luma(style.color1);
     if (bl != null) {
-      bl *= 1 - (style.dim || 0);
+      if (style.bgType !== 'paper') bl *= 1 - (style.dim || 0);
       if (Math.abs(luma(style.textColor) - bl) < 0.32) {
         ink = bl > 0.5
           ? { text: '#2b211a', sub: '#4d4036', accent: darken(style.accent, 0.45), shadow: 'rgba(255,255,255,0.35)' }
@@ -1023,6 +1083,8 @@ export function drawOverlay(ctx, W, H, seg, style) {
       }
     }
   }
+  // ✍️ خط اليد: العنوان والسطر اللي تحت بنفس لون الحبر (على الورق)
+  if (style.handwrite && !style.hideText && !ink) { const ik = style.inkColor || '#1b1714'; ink = { text: ik, sub: ik, accent: ik, shadow: 'rgba(255,255,255,0.25)' }; }
   const brandStyle = style; // العلامة واللوجو مكانهم برّه المساحة، فبيفضلوا بألوانك
   if (ink) style = { ...style, textColor: ink.text, subColor: ink.sub, accent: ink.accent };
 
@@ -1061,7 +1123,10 @@ export function drawOverlay(ctx, W, H, seg, style) {
   }
 
   const isQuran = seg.kind === 'ayah' || seg.kind === 'basmala';
-  const mainFont = s => isQuran ? `${s}px ${QURAN_FONT}` : `${s}px ${TF}`;
+  // ✍️ خط الإيد: نفس الخط للآيات والكلام
+  const hand = !!style.handwrite && !style.hideText && !seg.counter;
+  const HF = hand ? `'${style.handFont || 'Aref Ruqaa'}', ${TF}` : null;
+  const mainFont = s => hand ? `${s}px ${HF}` : isQuran ? `${s}px ${QURAN_FONT}` : `${s}px ${TF}`;
   const lineH = isQuran ? 1.75 : 1.6;
   const hasSub = style.showTranslation && seg.sub;
   const subShare = hasSub ? 0.32 : 0;
@@ -1094,7 +1159,7 @@ export function drawOverlay(ctx, W, H, seg, style) {
   const words = !grp && !seg.counter && seg.wordCount != null && style.wordMode && style.wordMode !== 'full';
   const live = words && /^now/.test(style.wordMode); // «الكلمة اللي بتتقال بس» (زي ترجمة الريلز)
   // مع «الآيات كلها مرة واحدة» الحركة بتحصل مرة واحدة بس في أول آية
-  const anim = !words && !(grp && grp.idx > 0) && style.textAnim && seg.age != null && seg.age < ENTER_SECS ? ease(seg.age / ENTER_SECS) : null;
+  const anim = !hand && !words && !(grp && grp.idx > 0) && style.textAnim && seg.age != null && seg.age < ENTER_SECS ? ease(seg.age / ENTER_SECS) : null;
   ctx.save();
   if (anim != null) {
     const cy = y + total / 2;
@@ -1131,7 +1196,10 @@ export function drawOverlay(ctx, W, H, seg, style) {
     PAINT = { stroke: Math.max(2, main.size * 0.035), strokeColor: 'rgba(60,35,0,0.85)' };
   }
   try {
-    if (grp) {
+    if (hand) {
+      PAINT = null;
+      drawHand(ctx, main.lines, cx, y, main.size, lineH, seg, grp, style);
+    } else if (grp) {
       drawGroup(ctx, main.lines, cx, y, main.size, lineH, grp, style);
       glowLines(ctx, main.lines, cx, y, main.size, lineH, keyMap(seg, grp.texts, grp.idx, style), style);
     } else if (live) drawLive(ctx, main.lines, cx, y + main.height / 2, boxW, main.size, mainFont, seg.wordCount, style.wordMode, style, fx);
