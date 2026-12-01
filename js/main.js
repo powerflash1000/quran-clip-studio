@@ -1916,6 +1916,7 @@ function setupPost() {
 
 function hadithBlockEl(b, i) {
   const li = $('#tpl-hadith').content.firstElementChild.cloneNode(true);
+  li.querySelector('[data-act=genBg]').onclick = () => openGen([b]);
   blockCommon(li, b, i);
   const f = name => li.querySelector(`[data-f=${name}]`);
   const el = name => li.querySelector(`[data-el=${name}]`);
@@ -2546,6 +2547,7 @@ function fillZikr(b) {
 
 function zikrBlockEl(b, i) {
   const li = $('#tpl-zikr').content.firstElementChild.cloneNode(true);
+  li.querySelector('[data-act=genBg]').onclick = () => openGen([b]);
   blockCommon(li, b, i);
   const f = name => li.querySelector(`[data-f=${name}]`);
   const el = name => li.querySelector(`[data-el=${name}]`);
@@ -7214,6 +7216,8 @@ function genUnits(per) {
       for (let a = from; a <= to; a++) units.push({ ref: `${s.ar} ${Q.arabicNum(a)}`, refEn: `${s.en || s.name || b.surah}:${a}`, en: Q.ayahEnglish(b.surah, a) });
     } else if (b.type === 'zikr' && String(b.text || '').trim()) {
       units.push({ ref: b.custom ? (b.label || 'نص خاص') : (b.cat || 'ذكر'), refEn: 'dua', en: `(Arabic supplication, use only for the mood) ${String(b.text).slice(0, 300)}` });
+    } else if (b.type === 'hadith' && String(b.text || '').trim()) {
+      units.push({ ref: `${collection(b.col)?.name || 'حديث'} ${Q.arabicNum(b.number)}`, refEn: 'hadith', en: `(Arabic hadith of the Prophet, use only for the meaning and mood; never depict the Prophet or any person) ${String(b.text).slice(0, 400)}` });
     }
   }
   if (per === 'one' && units.length > 1) {
@@ -7272,8 +7276,12 @@ function openReadyPrompts() {
 function openGen(blocks) {
   renderReadyPrompts();
   $('#gen-ready').open = false;
-  gen.blocks = (blocks || state.blocks).filter(b => b.type === 'quran' || (b.type === 'zikr' && String(b.text || '').trim()));
-  if (!gen.blocks.length) { openReadyPrompts(); return; }
+  gen.blocks = (blocks || state.blocks).filter(b => b.type === 'quran' || ((b.type === 'zikr' || b.type === 'hadith') && String(b.text || '').trim()));
+  if (!gen.blocks.length) {
+    openReadyPrompts();
+    $('#gen-status').textContent = blocks ? '✍️ الكارت ده لسه مافيهوش كلام — اكتب النص (أو جيب الحديث) الأول، وبعدين دوس «🎨 خلفية» تاني. لحد ما تكتب، دي برومبتات جاهزة عامة.' : '✍️ مفيش كلام في الكروت لسه — دي برومبتات جاهزة عامة.';
+    return;
+  }
   const one = blocks && blocks.length === 1 && blocks[0].type === 'quran' ? blocks[0] : null;
   $('#gen-title').textContent = one ? `🎨 خلفية لـ ${Q.surah(one.surah).ar} ${Q.arabicNum(one.from)}${one.to > one.from ? '–' + Q.arabicNum(one.to) : ''}` : '🎨 خلفيات بالذكاء الاصطناعي';
   gen.units = genUnits($('#gen-per').value);
@@ -7296,25 +7304,39 @@ function setupGen() {
   $('#open-gen').onclick = () => openGen(null);
   $('#paint-prompts').onclick = openReadyPrompts;
   $('#gen-close').onclick = () => $('#dlg-gen').close();
+  let genRun = 0; // «⏹ وقّف» بيزوّده فالرد القديم بيتجاهل
   $('#gen-go').onclick = async () => {
+    const btn = $('#gen-go'), st = $('#gen-status');
+    if (btn.dataset.busy) { genRun++; delete btn.dataset.busy; btn.textContent = '✍️ اكتب البرومبتات'; st.textContent = '⏹ وقفت. دوس «✍️ اكتب البرومبتات» تاني وقت ما تحب.'; return; }
     const opts = { tool: $('#gen-tool').value, style: $('#gen-style').value, aspect: GEN_ASPECT[state.style.aspect] || '9:16 vertical' };
     const units = gen.units.slice(0, 15);
-    if (!units.length) return;
-    const btn = $('#gen-go');
+    if (!units.length) { st.textContent = '✍️ مفيش كلام — اكتب النص في الكارت الأول.'; return; }
     if (!LLM.canGen()) {
       gen.prompts = units.map(() => LLM.genFallbackPrompt(opts));
-      $('#gen-status').textContent = '⚠️ من غير مفتاح ذكاء اصطناعي: ده برومبت عام بالشكل اللي اخترته. حط مفتاح Gemini المجاني (⚙️ الإعدادات ← ✨ مساعد الكتابة) عشان البرومبت يناسب معنى كل آية.';
+      st.textContent = '⚠️ من غير مفتاح ذكاء اصطناعي: ده برومبت عام بالشكل اللي اخترته. حط مفتاح Gemini المجاني (⚙️ الإعدادات ← ✨ مساعد الكتابة) عشان البرومبت يناسب معنى كل آية.';
       renderGen();
       return;
     }
-    btn.disabled = true;
-    $('#gen-status').textContent = '⏳ بيكتب البرومبتات…';
+    const run = ++genRun, t0 = Date.now();
+    btn.dataset.busy = '1'; btn.textContent = '⏹ وقّف';
+    const tick = () => { if (run === genRun) st.textContent = `⏳ بيكتب البرومبتات… ${Q.arabicNum(Math.round((Date.now() - t0) / 1000))} ث — لو طوّل دوس «⏹ وقّف»`; };
+    tick();
+    const timer = setInterval(tick, 1000);
+    const LIMIT = 90000;
     try {
-      gen.prompts = await LLM.genBgPrompts(units, opts);
-      $('#gen-status').textContent = `✅ اتكتب ${Q.arabicNum(gen.prompts.filter(Boolean).length)} برومبت. انسخ وافتح ${LLM.GEN_TOOLS[opts.tool].name}، وبعد ما تولّد نزّل الملفات وحطها هنا.`;
-      renderGen();
-    } catch (e) { $('#gen-status').textContent = '❌ ' + e.message; }
-    btn.disabled = false;
+      const out = await Promise.race([LLM.genBgPrompts(units, opts), new Promise((_, rej) => setTimeout(() => rej(new Error(`الذكاء ماردّش في ${Q.arabicNum(LIMIT / 1000)} ثانية`)), LIMIT))]);
+      if (run !== genRun) return;
+      gen.prompts = out;
+      st.textContent = `✅ اتكتب ${Q.arabicNum(gen.prompts.filter(Boolean).length)} برومبت. انسخ وافتح ${LLM.GEN_TOOLS[opts.tool].name}، وبعد ما تولّد نزّل الملفات وحطها هنا.`;
+    } catch (e) {
+      if (run !== genRun) return;
+      // ماتسيبوش فاضي: برومبت عام بالستايل لحد ما الذكاء يرد في مرة تانية
+      gen.prompts = units.map((_, i) => gen.prompts[i] || LLM.genFallbackPrompt(opts));
+      st.textContent = `⚠️ ${e.message}. حطيتلك برومبت عام بالشكل اللي اخترته عشان تكمّل، ودوس «✍️ اكتب البرومبتات» تاني بعد شوية (أو غيّر الموديل لـ Gemini Flash من ⚙️ الإعدادات).`;
+    } finally {
+      clearInterval(timer);
+      if (run === genRun) { delete btn.dataset.busy; btn.textContent = '✍️ اكتب البرومبتات'; renderGen(); }
+    }
   };
   $('#gen-copy-all').onclick = async () => {
     const list = gen.prompts.map((p, i) => p ? (gen.prompts.length > 1 ? `${i + 1}. ${p}` : p) : '').filter(Boolean);

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Cairo:wght@400;700&family=El+Messiri:wght@400;700&family=Lalezar&family=Reem+Kufi:wght@400;700&family=Tajawal:wght@400;700&display=swap">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261130b">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261201a">
 </head>
 <body>
   <header class="topbar">
@@ -699,7 +699,7 @@
   </nav>
 
   <footer class="foot">
-    <div class="muted" id="app-version">الإصدار 20261130b</div>
+    <div class="muted" id="app-version">الإصدار 20261201a</div>
     نص المصحف: مجمع الملك فهد (QuranEnc) · التلاوات: EveryAyah.com و Islamic Network · الأحاديث: hadith-api ·
     الخط: KFGQPC Uthmanic Script HAFS · توقيت الكلمات: quran-align (Collin Fair, CC BY 4.0)
   </footer>
@@ -982,6 +982,7 @@
       <div class="btn-row">
         <button class="btn ghost" data-act="matn" type="button">✂️ المتن بس (من غير السند)</button>
         <button class="btn ghost" data-act="full" type="button">↺ النص الكامل</button>
+        <button class="btn" data-act="genBg" type="button" title="برومبت خلفية لمعنى الكلام ده: انسخه، ولّد في Flow أو Higgsfield أو Gemini أو ChatGPT، وارجع حط اللي ولّدته">🎨 خلفية بالذكاء الاصطناعي</button>
       </div>
       <div class="grade-details muted" data-el="grade-details"></div>
       <label class="check"><input type="checkbox" data-f="showEnglish"> إظهار الترجمة الإنجليزية</label>
@@ -1845,6 +1846,7 @@
       <label>النص اللي هيظهر <span data-el="textHint">(تقدر تعدّله)</span>
         <textarea data-f="text" rows="4"></textarea>
       </label>
+      <div class="btn-row"><button class="btn" data-act="genBg" type="button" title="برومبت خلفية لمعنى الكلام ده: انسخه، ولّد في Flow أو Higgsfield أو Gemini أو ChatGPT، وارجع حط اللي ولّدته">🎨 خلفية بالذكاء الاصطناعي</button></div>
       <div class="btn-row" data-el="customTools" hidden>
         <label class="btn file-btn" title="صورة أو أكتر فيها دعاء (سكرين شوت من بنترست أو فيسبوك…) — النص بيتنسخ منها، ولو فيه نص قبل كده الجديد بيتضاف تحته"><span data-el="ocrLabel">📷 من صورة</span><input type="file" accept="image/*" multiple data-f="ocrFile" hidden></label>
         <button class="btn" data-act="ocrUrl" type="button" title="رابط صورة أو صفحة فيها الدعاء">🔗 من رابط</button>
@@ -1907,6 +1909,6 @@
     </li>
   </template>
 
-  <script type="module" src="js/main.js?v=20261130b"></script>
+  <script type="module" src="js/main.js?v=20261201a"></script>
 </body>
 </html>
