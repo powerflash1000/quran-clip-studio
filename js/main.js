@@ -3440,6 +3440,19 @@ function setupStyle() {
     img.onerror = () => showError(new Error('الملف ده مش صورة مدعومة'));
     img.src = URL.createObjectURL(f);
   };
+  // 🤍 اللوجو الموحّد (assets/brand): العلامة لوحدها — الفاتحة على الخلفيات الفاتحة (ورق/ألوان فاتحة)
+  $('#logo-brand').onclick = async () => {
+    const lightBg = state.style.bgType === 'paper' || (state.style.bgType !== 'media' && state.style.bgType !== 'motion' && /^#?([c-f][0-9a-f]){3}/i.test(state.style.color1 || ''));
+    const f = lightBg ? 'mark-light' : 'mark';
+    try {
+      const blob = await (await fetch(`assets/brand/${f}.png`)).blob();
+      state.style.logoData = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+      state.style.logoOn = true; $('#logoOn').checked = true;
+      persist(); brandUi();
+      BR.ensureLogo(state.style).then(() => refreshPreview());
+      status(`✅ اتحط اللوجو الموحّد${lightBg ? ' (نسخة الخلفيات الفاتحة)' : ''} — ظبط مكانه وحجمه من تحت.`);
+    } catch (e) { showError(new Error('مقدرتش أحمّل اللوجو: ' + (e.message || e))); }
+  };
   $('#logo-clear').onclick = () => { state.style.logoData = ''; state.style.logoOn = false; $('#logoOn').checked = false; persist(); brandUi(); refreshPreview(); };
   brandUi();
   BR.ensureLogo(state.style).then(() => refreshPreview());
