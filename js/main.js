@@ -135,6 +135,7 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
       const from = clamp(b.from, 1, s.count), to = clamp(Math.max(b.to, from), from, s.count);
       // تلاوة مرفوعة من ملف (قارئ مش في القايمة): بنقسم المقطع على الآيات
       const rec = b.rec && hadithAudio.get(b.id);
+      if (rec && withAudio && b.rec.pending) throw new Error(`كارت سورة ${s.ar} ${Q.arabicNum(from)}${to > from ? '–' + Q.arabicNum(to) : ''}: لسه مااخترتش الحتة من ملف ${b.rec.name || 'القارئ'}.\nافتح «🎚️ التايم لاين»، حدد من فين لفين، ودوس «✅ طبّق على الكارت ده».`);
       const recName = rec ? (b.rec.name || 'قارئ') : reciter.name;
       const withBasmala = b.basmala && b.surah !== 1 && b.surah !== 9;
       // تلاوتك من «اقرا ورا الشيخ» تسجيل مايك: بننضّفه (من غير صدى — الصدى من «تأثير التلاوة»)
@@ -408,6 +409,7 @@ function ayahPart(b) {
 const exactWords = r => !!(WT.alignFolder(r) || r?.qurancom);
 
 async function buildProject(blocks = state.blocks, series = state.activeSeries) {
+  TL?.guard?.(); // تغيير في التايم لاين لسه ماتحفظش: نسأل قبل ما نعمل معاينة أو تصدير
   status('تحميل التلاوات…', 0);
   await BR.ensureLogo(state.style);
   const segments = await buildSegments(true, p => status('تحميل التلاوات…', p), blocks, series);
@@ -1001,6 +1003,20 @@ function applyTimeRange(b, A, B, marks) {
       let r = rangeAyat(al, au.buffer.duration, A, B);
       // الكارت مكتوب فيه آية (من البحث)، والتايم لاين شايف الحتة دي رقم تاني (نفس العدد): غالبًا التحليل زاحل آية
       const d = b.from - r.from;
+      let keepCard = false;
+      if ((r.from !== b.from || r.to !== b.to) && !(d && Math.abs(d) <= 5 && (b.to - b.from) === (r.to - r.from) && b.rec.wholeSurah === b.surah && !(b.rec.align && b.rec.alignExact))) {
+        // الحتة اللي اخترتها آياتها (حسب توقيت الملف) غير المكتوب في الكارت: نسأل بدل ما نغيّر من نفسنا
+        const n = (x, y) => Q.arabicNum(x) + (y > x ? '–' + Q.arabicNum(y) : '');
+        keepCard = !confirm(`الحتة من ${fmtT(A)} لـ ${fmtT(B)} — حسب توقيت الملف — فيها الآيات ${n(r.from, r.to)}، والكارت مكتوب فيه ${n(b.from, b.to)}.\n\nOK = خلّي نص الكارت ${n(r.from, r.to)}\nCancel = سيب النص ${n(b.from, b.to)} (والصوت هو الحتة اللي اخترتها بالظبط)`);
+      }
+      if (keepCard) {
+        b.rec.marks = []; // الصوت بيتقسم على آيات الكارت حسب طولها
+        b.rec.start = +A.toFixed(2); b.rec.end = +B.toFixed(2);
+        delete b.rec.bas; delete b.rec.pending; b.rec.manual = true;
+        persist(); cardUi.get(b.id)?.(); refreshPublish(true); refreshPreview();
+        status(`✅ اتحفظ: الكارت من ${fmtT(A)} لـ ${fmtT(B)} — ${Q.surah(b.surah).ar} ${Q.arabicNum(b.from)}${b.to > b.from ? '–' + Q.arabicNum(b.to) : ''}. مش هيتغيّر لوحده.`);
+        return;
+      }
       if (d && Math.abs(d) <= 5 && (b.to - b.from) === (r.to - r.from) && b.rec.wholeSurah === b.surah && !(b.rec.align && b.rec.alignExact)) {
         const n = (x, y) => Q.arabicNum(x) + (y > x ? '–' + Q.arabicNum(y) : '');
         if (confirm(`التايم لاين شايف الحتة دي آية ${n(r.from, r.to)}، والكارت مكتوب فيه ${n(b.from, b.to)}.\n\nالصوت اللي اخترته ده فعلاً آية ${n(b.from, b.to)}؟\n\n«OK» = آه — صحّح ترقيم التايم لاين (والآيات اللي بعدها كمان)\n«Cancel» = لأ — خلّي الكارت ${n(r.from, r.to)}`)) {
@@ -1020,8 +1036,10 @@ function applyTimeRange(b, A, B, marks) {
     b.rec.start = +A.toFixed(2); b.rec.end = +B.toFixed(2);
     delete b.rec.bas;
   }
+  // اختيارك بإيدك: مقفول — مفيش حاجة بتغيّره لوحدها (غير لو دوست 🪄 بنفسك)
+  delete b.rec.pending; b.rec.manual = true;
   persist(); cardUi.get(b.id)?.(); refreshPublish(true); refreshPreview();
-  status(`✅ الكارت بقى من ${fmtT(A)} لـ ${fmtT(B)} — ${Q.surah(b.surah).ar} ${Q.arabicNum(b.from)}${b.to > b.from ? '–' + Q.arabicNum(b.to) : ''}`);
+  status(`✅ اتحفظ: الكارت من ${fmtT(A)} لـ ${fmtT(B)} — ${Q.surah(b.surah).ar} ${Q.arabicNum(b.from)}${b.to > b.from ? '–' + Q.arabicNum(b.to) : ''}. مش هيتغيّر لوحده.`);
 }
 async function addTimeCard(b, A, B) {
   const au = hadithAudio.get(b.id);
@@ -1186,7 +1204,11 @@ function wireRecitation(li, b) {
       ? `علّمت ${Q.arabicNum(Math.min(n, need))} من ${Q.arabicNum(need)}${n >= need ? ' ✅' : ''}`
       : 'من غير توقيتات: هيتقسم حسب طول الآيات';
     const range = b.to > b.from ? `الآيات ${Q.arabicNum(b.from)}–${Q.arabicNum(b.to)}` : `الآية ${Q.arabicNum(b.from)}`;
-    el('recSummary').textContent = b.rec.whole
+    el('recSummary').textContent = b.rec.pending
+      ? `⏳ الملف كله محمّل (${fmtDur(au.buffer.duration)}) ولسه مااخترتش الحتة — افتح «🎚️ التايم لاين»، حدد من فين لفين، ودوس «✅ طبّق على الكارت ده».`
+      : b.rec.manual
+      ? `🔒 قصّك محفوظ: من ${fmtDur(b.rec.start || 0)} لـ ${fmtDur(b.rec.end || 0)} — ${range} من سورة ${Q.surah(b.surah).ar}. مش هيتغيّر لوحده (غيّره من التايم لاين بس).`
+      : b.rec.whole
       ? `✅ ${range} من سورة ${Q.surah(b.surah).ar} — لقيتها في الملف (${fmtDur(b.rec.start || 0)} → ${fmtDur(b.rec.end || 0)}). غيّر رقم الآية فوق وهتتجاب على طول.`
       : `🎙️ الملف ${fmtDur(au.buffer.duration)} — اكتب رقم الآية فوق ودوس «🪄 دوّر على الآيات».`;
   };
@@ -1208,7 +1230,12 @@ function wireRecitation(li, b) {
       status(`✅ اتحمّلت التلاوة (${fmtDur(buffer.duration)}).`);
       changed();
       // سورة كاملة؟ نلاقي الآيات على طول من غير ما تدوس حاجة
-      if (wholeSurahFile(b, buffer)) setTimeout(() => act('recAuto').click(), 60);
+      if (wholeSurahFile(b, buffer)) {
+        b.rec.whole = true; b.rec.wholeSurah = b.surah; b.rec.pending = true;
+        try { surahAlign(b, buffer); } catch { /* */ }
+        changed(); TL?.open(b.id);
+        status(`✅ اتحمّلت السورة كاملة (${fmtDur(buffer.duration)}) — حدد الحتة من التايم لاين ودوس «✅ طبّق على الكارت ده» (أو «🪄 دوّر على الآيات» لو عايز البرنامج يلاقيها).`, null, true);
+      }
       else status(`✅ اتحمّلت التلاوة (${fmtDur(buffer.duration)}). شكلها مش السورة كاملة — حدد البداية والنهاية من «ضبط يدوي».`);
       if (!b.rec.name) f('recName').focus();
     } catch {
@@ -1256,7 +1283,7 @@ function wireRecitation(li, b) {
     // نسيب الصفحة ترسم الرسالة الأول (التحليل بياخد ثانية أو اتنين في السورة الطويلة)
     setTimeout(() => {
       try {
-        if (wholeSurahFile(b, au.buffer)) { delete b.rec.alignShift; return autoWholeSurah(b, au.buffer); }
+        if (wholeSurahFile(b, au.buffer)) { delete b.rec.alignShift; delete b.rec.manual; delete b.rec.pending; return autoWholeSurah(b, au.buffer); }
         const start = Math.max(0, Number(b.rec.start) || 0);
         const end = Math.min(au.buffer.duration, Number(b.rec.end) > start ? Number(b.rec.end) : au.buffer.duration);
         const { marks, pauses } = autoMarks(au.buffer, start, end, units.map(t => stripMarks(t).length + 6));
@@ -1302,9 +1329,12 @@ function wireRecitation(li, b) {
     }
     libSave(b, 'upload', blob, buffer, fileName);
     li.querySelector('.custom-rec').hidden = false;
+    // من غير أي اختيار من عندنا: الملف كله (٠ ← آخره)، وإنت تختار الحتة وتحفظها بـ «✅ طبّق على الكارت ده»
+    b.rec.pending = true;
+    try { surahAlign(b, buffer); } catch { /* علامات الآيات على التايم لاين بس — مش لازمة */ }
     changed();
-    try { autoWholeSurah(b, buffer); } catch (e) { showError(e); }
-    TL?.open(b.id); // التايم لاين تحت المعاينة: تختار من دقيقة كذا لدقيقة كذا
+    TL?.open(b.id);
+    status(`📥 اتحمّلت سورة ${Q.surah(b.surah).ar} كاملة (${fmtDur(buffer.duration)}) — مااخترتش أي حتة. من التايم لاين: حدد «من» و«إلى» (اسحب أو «⏱ ابدأ من هنا» / «⏱ لحد هنا»)، اسمعها، ودوس «✅ طبّق على الكارت ده».`, null, true);
   });
   act('recTl').onclick = () => TL?.open(b.id);
   act('qLib').onclick = () => openAudioLib(b, (kind, buffer, name, blob, clipId, msg) => {
@@ -1337,6 +1367,7 @@ function wireRecitation(li, b) {
     sync();
     const au = hadithAudio.get(b.id);
     if (!b.rec?.whole || !au || b.rec.wholeSurah !== b.surah) return;
+    if (b.rec.manual || b.rec.pending) { status('ℹ️ غيّرت رقم الآية — القص اللي اخترته من التايم لاين زي ما هو. لو عايز البرنامج يدوّر على الآيات الجديدة دوس «🪄 دوّر على الآيات».'); return; }
     clearTimeout(t);
     t = setTimeout(() => { try { autoWholeSurah(b, au.buffer); } catch (e) { showError(e); } }, 250);
   };

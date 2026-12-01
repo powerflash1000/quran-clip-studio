@@ -274,10 +274,23 @@ export function setupTimeline(api) {
     };
   });
   $('#tl-reset').onclick = () => load(b?.id);
-  $('#tl-apply').onclick = () => { if (!b) return; audio.pause(); api.apply(b, A, B); load(b.id); };
+  $('#tl-apply').onclick = () => {
+    if (!b) return; audio.pause(); api.apply(b, A, B); load(b.id);
+    const bt = $('#tl-apply'); bt.textContent = `✅ اتحفظ على الكارت (${fmtT(A)} → ${fmtT(B)})`; setTimeout(() => { bt.textContent = '✅ طبّق على الكارت ده'; }, 2500);
+  };
+  // 🧲 اللزق على حدود الآيات: مقفول من الأول (كان بيحرّك اختيارك لأقرب آية من غير ما تاخد بالك) — واختيارك بيتحفظ
+  try { $('#tl-snap').checked = localStorage.getItem('qcs:tlSnap') === '1'; } catch { $('#tl-snap').checked = false; }
+  $('#tl-snap').addEventListener('change', () => { try { localStorage.setItem('qcs:tlSnap', $('#tl-snap').checked ? '1' : '0'); } catch { /* */ } });
   $('#tl-add').onclick = async () => { if (!b) return; audio.pause(); const nb = await api.add(b, A, B); if (nb) load(nb.id); };
-  $('#tl-card').onchange = () => load($('#tl-card').value);
-  $('#tl-close').onclick = () => toggle(false);
+  // تغيير لسه ماتحفظش: مانضيّعوش من غير ما نسأل (تغيير الكارت، القفل، المعاينة، التصدير)
+  const guard = () => {
+    if (!b || !dirty()) return;
+    if (confirm(`فيه تغيير في التايم لاين لسه ماتحفظش على الكارت: من ${fmtT(A)} لـ ${fmtT(B)}.\n\nOK = احفظه على الكارت\nCancel = سيبه (يرجع للمحفوظ: من ${fmtT(b.rec.start || 0)} لـ ${fmtT(b.rec.end || 0)})`)) {
+      api.apply(b, A, B);
+    }
+  };
+  $('#tl-card').onchange = () => { const v = $('#tl-card').value; guard(); load(v); };
+  $('#tl-close').onclick = () => { guard(); toggle(false); };
   new ResizeObserver(() => draw()).observe(panel);
 
   const toggle = (on, id) => {
@@ -290,7 +303,9 @@ export function setupTimeline(api) {
   return {
     open: id => toggle(true, id),
     toggle: () => toggle(panel.hidden),
-    refresh: () => { if (!panel.hidden && !drag) load(b?.id); },
-    follow: id => { if (!panel.hidden && !drag && audio.paused && id && id !== b?.id && api.cards().some(c => c.b.id === id)) load(id); },
+    refresh: () => { if (!panel.hidden && !drag && !dirty()) load(b?.id); },
+    follow: id => { if (!panel.hidden && !drag && !dirty() && audio.paused && id && id !== b?.id && api.cards().some(c => c.b.id === id)) load(id); },
+    dirty: () => !!(b && !panel.hidden && dirty()),
+    guard,
   };
 }
