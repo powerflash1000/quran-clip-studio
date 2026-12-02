@@ -10,6 +10,28 @@ const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60); return `${m
 // ===== مكان كل كلمة في الصوت (تقدير) =====
 // الوقت بيتوزّع على الكلام الفعلي بس (السكتات مش محسوبة) حسب طول كل كلمة، وبعد علامات الوقف
 // (، . ؟ ! : …) حدود الكلمة بتلزق على أقرب سكتة. التقدير بيتظبط بإيدك لو محتاج.
+// كتابات تانية لنفس النطق — بعض المولّدات (ElevenLabs خصوصًا) بتتجاهل الضمة على الألف وبتقرا «أَدخل».
+// الكتابة دي للصوت بس، والنص اللي في الفيديو مابيتغيّرش.
+const M = /[\u064B-\u0652]/g;
+export function sayVariants(text) {
+  const t = String(text || '').trim();
+  if (!t) return [];
+  const map = f => t.split(/\s+/).map(f).join(' ');
+  const out = [['زي ما هي', t]];
+  const hamzaU = /(^|[وفب]\u064E?)أ\u064F/;
+  if (t.split(/\s+/).some(w => hamzaU.test(w))) {
+    out.push(['مد بواو (أُو)', map(w => w.replace(hamzaU, '$1أُو'))]);
+    out.push(['همزة لوحدها (ءُ)', map(w => w.replace(hamzaU, '$1ءُ'))]);
+    out.push(['ألف بضمة (اُ)', map(w => w.replace(hamzaU, '$1اُ'))]);
+  }
+  // الضمة على أول حرف بس (من غير باقي التشكيل) — ساعات التشكيل الكامل بيلخبط الموديل
+  const firstOnly = map(w => { const b = w.replace(M, ''); const m = /^([وفب]?)(.)([\u064F\u0650])/.exec(w.replace(/^([وفب])\u064E/, '$1')); return m ? b.replace(/^([وفب]?)(.)/, `$1$2${m[3]}`) : b; });
+  if (firstOnly !== t) out.push(['حركة أول حرف بس', firstOnly]);
+  // بنقفل الجملة بنقطة عشان النطق يبقى كامل ومايتقطعش في الآخر
+  if (!/[.،!؟]$/.test(t)) out.push(['بنقطة في الآخر', t + '.']);
+  return out.filter((v, i, a) => a.findIndex(x => x[1] === v[1]) === i);
+}
+
 export function estimateWords(buffer, text) {
   const words = String(text).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
@@ -168,6 +190,7 @@ export function openWordFix(opts) {
       <select data-x="prov">${providers.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select>
       <button class="btn primary" data-x="gen" type="button">🔁 ولّد الحتة دي بس</button>
     </div>
+    <div class="wf-row wf-vars" data-x="vars"></div>
     <p class="wf-hint" data-x="provNote"></p>
     <div class="wf-takes" data-x="takes"></div>
     <div class="wf-row">
@@ -197,7 +220,7 @@ export function openWordFix(opts) {
     A = words[selA].start; B = words[selB].end;
     q('say').value = words.slice(selA, selB + 1).map(w => w.text).join(' ');
     takes = []; take = -1;
-    renderWords(); renderTakes(); ui();
+    renderWords(); renderTakes(); ui(); renderVars();
     play(Math.max(0, A - 1.2), Math.min(work.duration, B + 1), work);
   };
 
@@ -234,7 +257,29 @@ export function openWordFix(opts) {
     q('gen').textContent = `🔁 ولّد الحتة دي بس${on && p ? ` (${q('say').value.length} حرف)` : ''}`;
     draw();
   };
-  q('say').oninput = ui;
+  // 💡 كتابات تانية للنطق + «جرّبهم كلهم» (كل نسخة بتتحفظ وتختار أحسن واحدة بودنك)
+  const renderVars = () => {
+    const v = selA >= 0 ? sayVariants(q('say').value) : [];
+    q('vars').innerHTML = v.length > 1 ? `<span class="wf-hint" style="margin:0">💡 لو المولّد بيقرا غلط، جرّب كتابة تانية (للصوت بس):</span>${v.map((x, i) => `<button class="btn ghost" data-v="${i}" type="button" title="${x[1]}">${x[0]}</button>`).join('')}<button class="btn" data-x="genAll" type="button">🎲 ولّدهم كلهم (${v.length} نسخ)</button>` : '';
+    q('vars').querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { q('say').value = v[+b.dataset.v][1]; ui(); }; });
+    const all = q('genAll');
+    if (all) all.onclick = async () => {
+      const p = providers.find(x => x.id === q('prov').value); if (!p) return;
+      const chars = v.reduce((n, x) => n + x[1].length, 0);
+      if (p.id === 'ai' && !confirm(`هيتولّد ${v.length} نسخ بـ ElevenLabs (حوالي ${chars} حرف من رصيدك). تكمل؟`)) return;
+      all.disabled = true;
+      for (const [name, say] of v) {
+        status(`⏳ بيولّد «${say}» (${name})…`);
+        try {
+          const raw = await decode(await (await p.speak(say)).arrayBuffer());
+          takes.push({ buf: trimEdges(await conform(raw, work)), prov: name }); take = takes.length - 1; renderTakes();
+        } catch (e) { status('❌ ' + (e.message || e)); break; }
+      }
+      all.disabled = false; ui();
+      if (takes.length) status('اسمع كل نسخة في الجملة (دوس عليها) واختار اللي نطقها صح، وبعدين «✅ اعتمد التصليح ده».');
+    };
+  };
+  q('say').oninput = () => { ui(); renderVars(); };
   const tOf = e => { const r = q('cv').getBoundingClientRect(); return vw[0] + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (vw[1] - vw[0]); };
   q('cv').onpointerdown = e => {
     if (selA < 0) return;
