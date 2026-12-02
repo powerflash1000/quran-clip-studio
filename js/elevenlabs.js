@@ -102,6 +102,7 @@ export let lastModel = '';
 export function prepareText(text) {
   return String(text)
     .replace(/[«»"“”]/g, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\uFFFC\uFFFD]/g, '') // علامات اتجاه وحروف تالفة جاية من كتب الحديث
     .replace(/ﷺ/g, 'صلى الله عليه وسلم')
     .replace(/\s+/g, ' ')
     .trim();

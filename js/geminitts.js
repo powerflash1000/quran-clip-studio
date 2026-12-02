@@ -43,6 +43,9 @@ export const VOICES = [
 // توجيه الأسلوب (اختياري) بيتبعت كتعليمات منفصلة، مش جوه النص — لأن الموديل ساعات بيقرا أي كلام قبل النص بصوت عالي
 export const STYLE_HINT = 'مثلًا: Speak slowly in a calm, gentle, reverent voice.';
 
+// تعليمات النطق بالتشكيل (بتتبعت تعليمات منفصلة، مش جوه النص)
+export const DIAC_RULE = 'You are reading fully vowelized Classical Arabic (fusha). Pronounce every word exactly as its written diacritics (tashkeel) indicate, letter by letter — damma, fatha, kasra, sukun, shadda and tanween — even when it differs from the more common form of the word. Passive verbs stay passive (e.g. أُدْخِلَ is "udkhila", يُدْخِلُ is "yudkhilu"). Do not drop or change any vowel, and do not read in a dialect.';
+
 // المفتاح: الخاص بالصوت، أو مفتاح Gemini من مساعد الكتابة
 export function key() {
   const s = getSettings();
@@ -80,7 +83,10 @@ export async function speak(text, voice = '', extraStyle = '') {
   if (!k) throw new Error('حط مفتاح Gemini في ⚙️ الإعدادات ← 🔊 صوت Gemini (أو في مساعد الكتابة)');
   const s = getSettings();
   const models = await pickModels(k);
-  const style = [s.gttsStyle, extraStyle].map(x => (x || '').trim()).filter(Boolean).join(' ');
+  // النص متشكّل (حديث/دعاء): لازم الموديل يمشي على التشكيل المكتوب، مش على النطق المشهور للكلمة
+  // (مثلًا «أُدْخِلَ» مبني للمجهول = «أُدخِلَ» مش «أَدخُل»)
+  const diac = (text.match(/[\u064B-\u0652]/g) || []).length > 3 ? DIAC_RULE : '';
+  const style = [diac, s.gttsStyle, extraStyle].map(x => (x || '').trim()).filter(Boolean).join(' ');
   const voiceName = voice || s.gttsVoice || 'Charon';
   const send = (model, withStyle) => retryFetch(`${API}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(k)}`, {
     method: 'POST',
