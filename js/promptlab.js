@@ -1,0 +1,210 @@
+// 🎨 معمل البرومبتات: مشاهد هادية بعيدة — ظلمة وفيها نور، شيك وبسيط — لـ Gemini (Nano Banana / Veo في Flow) وChatGPT وأي أداة.
+// ١) قوايم تختار منها (الزاوية، الوقت، السما، الجو، المكان، العنصر…) والبرومبت بيتكتب قدامك.
+// ٢) الـ٨ أنواع لقطات اللي اتطلّعت من النماذج اللي عجبتك + «🎲 فاجئني».
+// ٣) «اعمل زي الصورة دي»: تعليمات تلزقها مع الصورة في Gemini/ChatGPT (ببلاش من اشتراكك)، أو تحليل جوه البرنامج بمفتاح Gemini.
+
+// كل اختيار: [المفتاح، الاسم بالعربي، الجملة بالإنجليزي]
+export const GROUPS = [
+  { id: 'shot', name: '🎥 نوع اللقطة والزاوية', single: true, items: [
+    ['wide', 'واسعة من فوق (المكان ضخم)', 'wide establishing shot from a high vantage point, the main subject small in a vast landscape, placed on a third'],
+    ['drone', 'درون من فوق لتحت', 'aerial drone shot looking straight down, symmetrical composition, long lines of light'],
+    ['dronelow', 'درون طاير قريب', 'low-flying drone shot gliding forward above the scene'],
+    ['ground', 'قريبة من الأرض (والخلفية مغبّشة)', 'camera placed on the ground, extremely low angle, 50mm f/1.4, shallow depth of field, sharp foreground details, background melting into soft bokeh lights'],
+    ['up', 'من تحت لفوق', 'low angle looking straight up at the subject, framed by dark branches at the edges'],
+    ['window', 'من جوه لبرة (جنب شباك)', 'cozy interior view through a large window, a table by the window in the foreground, the scene outside seen through glass'],
+    ['track', 'ماشية جنب عنصر بيتحرك', 'side tracking shot following the moving subject along its path'],
+    ['frame', 'برواز شجرة في المقدمة', 'framed by a huge dark tree and branches in the foreground, looking out over the scene'],
+    ['balcony', 'من بلكونة عالية', 'view from a high balcony looking down over the city'],
+  ] },
+  { id: 'time', name: '🕰️ الوقت', single: true, items: [
+    ['night', 'ليل غامق', 'deep night'],
+    ['blue', 'الساعة الزرقاء (بعد الغروب)', 'blue hour just after sunset'],
+    ['predawn', 'قبل الفجر', 'the quiet hour before dawn, a faint glow on the horizon'],
+    ['afterglow', 'آخر نور الغروب', 'last orange afterglow of sunset on the horizon'],
+    ['overcast', 'نهار مغيّم', 'overcast moody daylight'],
+    ['mistmorning', 'صباح ضباب', 'misty early morning'],
+  ] },
+  { id: 'sky', name: '🌙 السما', items: [
+    ['fullmoon', 'قمر بدر', 'a full moon glowing softly'],
+    ['crescent', 'هلال', 'a thin crescent moon'],
+    ['stars', 'نجوم كتير', 'a deep sky full of stars'],
+    ['milky', 'درب التبانة', 'the Milky Way arching across the sky'],
+    ['clouds', 'غيم درامي', 'dramatic scattered clouds catching the light'],
+    ['storm', 'غيم عاصفة', 'heavy dark storm clouds'],
+    ['lightning', 'برق', 'distant lightning flashing over the mountains'],
+    ['aurora', 'شفق قطبي', 'soft green northern lights'],
+  ] },
+  { id: 'weather', name: '🌧️ الجو', items: [
+    ['rain', 'مطر خفيف', 'light rain falling'],
+    ['heavyrain', 'مطر جامد', 'heavy rain'],
+    ['wet', 'أرض مبلولة بتعكس النور', 'wet glistening surfaces reflecting the lights'],
+    ['fog', 'ضباب تقيل', 'thick fog swallowing part of the scene'],
+    ['mist', 'شبورة خفيفة', 'soft low mist'],
+    ['snow', 'تلج نازل', 'gentle snow falling'],
+    ['snowground', 'أرض كلها تلج', 'snow-covered ground'],
+    ['wind', 'هوا', 'wind moving the trees'],
+  ] },
+  { id: 'place', name: '🏔️ المكان', single: true, items: [
+    ['cliff', 'جبل على البحر', 'a towering sea cliff above a calm turquoise sea'],
+    ['valley', 'وادي جبلي', 'a deep mountain valley'],
+    ['peaks', 'جبال تلج', 'jagged snowy mountain peaks'],
+    ['megacity', 'مدينة ضخمة في الضباب', 'a vast city of skyscrapers fading into fog'],
+    ['oldcity', 'حواري مدينة قديمة', 'narrow alleys of an old stone city'],
+    ['gulf', 'شارع خليجي بنخيل', 'a wide Gulf city avenue lined with palm trees'],
+    ['desert', 'صحرا', 'endless desert dunes'],
+    ['forest', 'غابة صنوبر', 'a misty pine forest'],
+    ['lake', 'بحيرة ساكنة', 'a still mountain lake'],
+    ['coast', 'مدينة على البحر', 'a coastal city with a long beachfront boulevard'],
+    ['village', 'قرية صغيرة', 'a small quiet village on a hillside'],
+    ['harbor', 'ميناء قديم', 'an old harbor with stone piers'],
+    ['islamic', 'مدينة إسلامية قديمة (قباب ومآذن)', 'an old Islamic city of domes and minarets'],
+    ['garden', 'حديقة على تلة', 'a hillside garden overlooking a valley of city lights'],
+  ] },
+  { id: 'subject', name: '🏠 العنصر الأساسي (فيه النور الدافي)', single: true, items: [
+    ['house', 'بيت صغير شباكه منوّر', 'a small cozy house with one warm glowing window'],
+    ['cabin', 'كوخ خشب ودخان مدخنة', 'a small wooden cabin with smoke rising from the chimney and warm lit windows'],
+    ['lighthouse', 'منارة', 'an old lighthouse with its beam cutting through the haze'],
+    ['mosque', 'مسجد صغير بمئذنة', 'a small white village mosque with one minaret, its windows glowing warm'],
+    ['arches', 'أقواس مسجد قديم', 'the arches of an ancient mosque lit by warm lanterns'],
+    ['train', 'قطر قديم', 'a vintage red train with glowing windows and a warm headlight'],
+    ['car', 'عربية بكشافاتها', 'a single car with warm glowing headlights'],
+    ['vintage', 'عربية كلاسيك', 'a vintage black car with glowing red tail lights'],
+    ['boat', 'مركب صغيرة', 'a small wooden boat with a lantern'],
+    ['lantern', 'فانوس', 'an old brass lantern glowing warm'],
+    ['bridge', 'كوبري حجر قديم', 'an old stone bridge lit by small lamps'],
+    ['bench', 'دكة تحت عمود نور', 'an empty bench under a single street lamp'],
+    ['tea', 'ترابيزة شاي جنب الشباك', 'a glass of tea, an open notebook with a pen and a small candle lantern on a wooden table'],
+    ['none', 'من غير عنصر (طبيعة بس)', ''],
+  ] },
+  { id: 'extras', name: '✨ تفاصيل تزوّد الجمال', items: [
+    ['lamps', 'صف أعمدة نور', 'a row of warm street lamps leading into the distance'],
+    ['road', 'طريق ملفوف', 'a winding road guiding the eye'],
+    ['birds', 'طيور طايرة', 'a few birds flying far away'],
+    ['leaves', 'ورق شجر واقع', 'fallen autumn leaves'],
+    ['flowers', 'ورد', 'soft flowers in the foreground'],
+    ['palms', 'نخيل', 'palm trees'],
+    ['cypress', 'سرو', 'tall cypress trees'],
+    ['waterfall', 'شلال', 'a tall distant waterfall'],
+    ['river', 'نهر', 'a rushing river'],
+    ['waves', 'موج بيضرب', 'waves crashing against the rocks'],
+    ['smoke', 'دخان مدخنة', 'chimney smoke rising'],
+    ['puddles', 'برك مية بتعكس', 'puddles mirroring the lights'],
+    ['emptysky', 'مساحة فاضية فوق للكلام', 'a calm empty area of sky in the upper part of the frame for text'],
+  ] },
+  { id: 'palette', name: '🎨 الألوان', single: true, items: [
+    ['teal', 'أزرق مخضر وبرتقالي (زي النماذج)', 'cold deep teal-blue atmosphere against warm orange and amber lights, muted teal-and-orange color grade'],
+    ['gold', 'كحلي ودهبي', 'deep navy and warm gold color grade'],
+    ['red', 'أسود وأحمر', 'monochrome black and deep red color grade, only red lights'],
+    ['moon', 'أزرق قمري وكهرماني', 'cool silver moonlight against small warm amber lights'],
+    ['sepia', 'بني قديم (حنين)', 'warm faded sepia, nostalgic film tones'],
+    ['blue', 'أزرق بس', 'monochrome cold blue palette with a single warm light'],
+  ] },
+  { id: 'mood', name: '💭 الإحساس', items: [
+    ['calm', 'هادي', 'calm'], ['lonely', 'وحدة جميلة', 'solitary'], ['nostalgic', 'حنين', 'nostalgic'], ['mystery', 'غموض', 'mysterious'],
+    ['majestic', 'هيبة', 'majestic'], ['cozy', 'دفا', 'cozy'], ['spiritual', 'روحاني', 'spiritual and serene'],
+  ] },
+  { id: 'motion', name: '🎬 حركة الفيديو', single: true, items: [
+    ['push', 'تقريب بطيء جدًا', 'very slow cinematic push-in'],
+    ['glide', 'درون بيتقدّم', 'slow steady drone glide forward'],
+    ['pan', 'لفّة بطيئة', 'slow gentle pan'],
+    ['static', 'كاميرا ثابتة', 'static locked-off camera'],
+    ['trackm', 'ماشية جنب العنصر', 'steady side-tracking camera following the subject'],
+    ['tilt', 'نزول بطيء لتحت', 'slow downward tilt'],
+    ['focus', 'تغيير فوكس بطيء', 'slow rack focus from the foreground to the background'],
+  ] },
+];
+export const ASPECTS = { '9:16': 'رأسي 9:16 (ريلز وشورتس)', '16:9': 'أفقي 16:9 (يوتيوب)', '1:1': 'مربع 1:1', '4:5': 'بوست 4:5' };
+
+// الـ٨ أنواع (من النماذج اللي بعتها)
+export const PRESETS = [
+  ['🏔️ واسعة (بيت الجبل)', { shot: 'wide', time: 'overcast', sky: ['clouds'], weather: ['mist'], place: 'cliff', subject: 'house', extras: ['road'], palette: 'teal', mood: ['calm', 'lonely'], motion: 'push' }],
+  ['🍂 قريبة من الأرض (مطر وورق شجر)', { shot: 'ground', time: 'blue', sky: [], weather: ['rain', 'wet'], place: 'oldcity', subject: 'none', extras: ['leaves', 'lamps', 'puddles'], palette: 'teal', mood: ['nostalgic', 'calm'], motion: 'focus' }],
+  ['🕌 من تحت لفوق (مئذنة)', { shot: 'up', time: 'night', sky: ['storm'], weather: [], place: 'islamic', subject: 'arches', extras: [], palette: 'gold', mood: ['majestic', 'spiritual'], motion: 'tilt' }],
+  ['🚆 الرحلة (قطر في التلج)', { shot: 'track', time: 'blue', sky: [], weather: ['snowground', 'mist'], place: 'peaks', subject: 'train', extras: [], palette: 'teal', mood: ['lonely', 'majestic'], motion: 'trackm' }],
+  ['🌉 درون من فوق (كوبري)', { shot: 'drone', time: 'afterglow', sky: [], weather: [], place: 'coast', subject: 'bridge', extras: ['lamps'], palette: 'teal', mood: ['majestic'], motion: 'glide' }],
+  ['🌌 حلم (مدينة قباب ونجوم)', { shot: 'wide', time: 'night', sky: ['stars', 'clouds'], weather: [], place: 'islamic', subject: 'vintage', extras: ['road', 'lamps'], palette: 'red', mood: ['nostalgic', 'spiritual'], motion: 'glide' }],
+  ['☕ من جوه لبرة (شاي جنب الشباك)', { shot: 'window', time: 'night', sky: [], weather: ['rain', 'wet'], place: 'islamic', subject: 'tea', extras: ['lamps'], palette: 'teal', mood: ['cozy', 'nostalgic'], motion: 'static' }],
+  ['⛈️ عاصفة ودفا (شاليه وبرق)', { shot: 'wide', time: 'night', sky: ['storm', 'lightning'], weather: ['rain'], place: 'valley', subject: 'cabin', extras: ['waterfall', 'river', 'bridge'], palette: 'teal', mood: ['majestic', 'cozy'], motion: 'push' }],
+  ['🌴 شارع خليجي بالقمر', { shot: 'wide', time: 'night', sky: ['fullmoon', 'clouds'], weather: ['wet'], place: 'gulf', subject: 'car', extras: ['palms', 'lamps', 'puddles'], palette: 'moon', mood: ['calm'], motion: 'push' }],
+  ['🏙️ مدينة في الضباب', { shot: 'balcony', time: 'blue', sky: [], weather: ['fog'], place: 'megacity', subject: 'none', extras: ['lamps', 'road'], palette: 'teal', mood: ['mystery', 'calm'], motion: 'tilt' }],
+];
+
+const L = (gid, key) => GROUPS.find(g => g.id === gid)?.items.find(i => i[0] === key);
+const en = (gid, key) => L(gid, key)?.[2] || '';
+const list = (gid, keys) => (keys || []).map(k => en(gid, k)).filter(Boolean);
+
+// حركات صغيرة للفيديو بتتطلع من الجو والتفاصيل والعنصر
+const MOVES = {
+  rain: 'raindrops falling softly', heavyrain: 'rain pouring', fog: 'fog drifting slowly', mist: 'mist drifting', snow: 'snowflakes falling gently', wind: 'branches swaying in the wind', wet: 'reflections shimmering',
+  waves: 'waves rolling in slow motion', smoke: 'chimney smoke rising slowly', river: 'the river flowing', waterfall: 'the waterfall streaming', birds: 'birds gliding far away', leaves: 'a few leaves stirring', puddles: 'ripples spreading in the puddles',
+  lightning: 'distant lightning flashing', clouds: 'clouds drifting slowly', storm: 'storm clouds rolling', stars: 'stars twinkling softly', aurora: 'the northern lights waving slowly',
+  car: 'the car driving slowly with its headlights on', vintage: 'the vintage car driving slowly away', train: 'the train moving slowly along the tracks', boat: 'the boat swaying gently', lantern: 'the lantern flame flickering', tea: 'steam rising from the tea, the candle flame flickering', lighthouse: 'the lighthouse beam sweeping slowly', cabin: 'chimney smoke rising',
+};
+
+export function compose(sel, { aspect = '9:16', tool = 'gemini' } = {}) {
+  const fmt = { '9:16': 'vertical 9:16', '16:9': 'horizontal 16:9', '1:1': 'square 1:1', '4:5': 'portrait 4:5' }[aspect] || 'vertical 9:16';
+  const shot = en('shot', sel.shot), time = en('time', sel.time), place = en('place', sel.place), subj = en('subject', sel.subject);
+  const sky = list('sky', sel.sky), weather = list('weather', sel.weather), extras = list('extras', sel.extras), mood = list('mood', sel.mood);
+  const scene = sel.shot === 'window'
+    ? `${subj ? `In the foreground: ${subj}. ` : ''}Through the rain-streaked window: ${place}${time ? ` at ${time}` : ''}`
+    : `${subj ? `${subj[0].toUpperCase()}${subj.slice(1)} in ${place}` : `${place[0]?.toUpperCase()}${place.slice(1)}`}${time ? ` at ${time}` : ''}`;
+  const parts = [
+    `Cinematic ${fmt} photograph, ultra-detailed, shot on an ARRI Alexa${sel.shot === 'ground' ? '' : ' with a 35mm lens'}.`,
+    shot ? shot[0].toUpperCase() + shot.slice(1) + '.' : '',
+    scene + '.',
+    [...sky, ...weather].length ? [...sky, ...weather].join(', ').replace(/^./, c => c.toUpperCase()) + '.' : '',
+    extras.length ? extras.join(', ').replace(/^./, c => c.toUpperCase()) + '.' : '',
+    (en('palette', sel.palette) || 'muted teal-and-orange color grade').replace(/^./, c => c.toUpperCase()) + ', soft diffused light, deep shadows, fine natural textures.',
+    `Simple, elegant composition. ${mood.length ? mood.join(', ').replace(/^./, c => c.toUpperCase()) + '.' : 'Calm and serene.'}`,
+    'No people, no text, no letters, no logos.',
+  ].filter(Boolean);
+  let image = parts.join(' ').replace(/\s+/g, ' ').trim();
+  if (tool === 'midjourney') image = image.replace(/^Cinematic [^,]+ photograph, /, 'Cinematic photograph, ') + ` --ar ${aspect} --style raw`;
+  const moves = [...new Set([sel.subject, ...(sel.sky || []), ...(sel.weather || []), ...(sel.extras || [])].map(k => MOVES[k]).filter(Boolean))].slice(0, 4);
+  const video = `Same scene, ${fmt}. ${(en('motion', sel.motion) || 'very slow cinematic push-in').replace(/^./, c => c.toUpperCase())}, 8 seconds, smooth and steady. Only subtle motion: ${moves.length ? moves.join(', ') : 'soft light and air moving gently'}. The warm lights stay on. No people, no text, no camera shake, no cuts.`;
+  return { image, video };
+}
+
+// 🎲 مشهد من اختياري: بنبدأ من نوع جاهز ونغيّر حاجات متناسقة
+export function surprise() {
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const base = structuredClone(pick(PRESETS)[1]);
+  const g = id => GROUPS.find(x => x.id === id).items.map(i => i[0]);
+  if (Math.random() < 0.6) base.time = pick(['night', 'blue', 'predawn', 'overcast', 'mistmorning']);
+  if (Math.random() < 0.6) base.sky = [pick(['fullmoon', 'crescent', 'stars', 'clouds', 'storm'])];
+  if (Math.random() < 0.6) base.weather = [pick(['rain', 'fog', 'mist', 'snow', 'wet'])];
+  if (base.shot !== 'window' && Math.random() < 0.5) base.place = pick(g('place'));
+  if (base.shot !== 'window' && Math.random() < 0.4) base.subject = pick(['house', 'cabin', 'lighthouse', 'mosque', 'train', 'car', 'boat', 'bench', 'bridge']);
+  if (base.subject === 'train' && !['peaks', 'valley', 'forest', 'desert', 'coast', 'lake'].includes(base.place)) base.place = pick(['peaks', 'valley', 'forest', 'desert']);
+  if (base.subject === 'boat' && !['lake', 'harbor', 'coast', 'cliff'].includes(base.place)) base.place = pick(['lake', 'harbor']);
+  if (Math.random() < 0.5) base.extras = [...new Set([...(base.extras || []), pick(['lamps', 'birds', 'road', 'smoke', 'puddles', 'cypress'])])];
+  if (Math.random() < 0.25) base.palette = pick(['gold', 'moon', 'red']);
+  return base;
+}
+
+// «اعمل زي الصورة دي» من غير مفتاح: تعليمات تلزقها مع الصورة في Gemini أو ChatGPT
+export const CHANGES = [
+  ['angle', 'غيّر الزاوية', 'Use a clearly different camera angle and composition'],
+  ['night', 'خليها بليل', 'Make it night with warm glowing lights'],
+  ['blue', 'الساعة الزرقاء', 'Set it at blue hour'],
+  ['rain', 'ضيف مطر', 'Add light rain and wet reflective surfaces'],
+  ['fog', 'ضيف ضباب', 'Add soft fog swallowing part of the scene'],
+  ['snow', 'ضيف تلج', 'Add gentle snow'],
+  ['moon', 'ضيف قمر', 'Add a soft full moon'],
+  ['warm', 'ضيف عنصر بنور دافي', 'Add one small element with a warm glowing light (a lit window, a lantern or a car with headlights)'],
+  ['wider', 'أوسع', 'Pull back to a much wider establishing view'],
+  ['closer', 'أقرب', 'Move much closer, shallow depth of field with bokeh'],
+  ['place', 'مكان شبهه بس مختلف', 'Move it to a different but similar location'],
+  ['nopeople', 'شيل الناس', 'Remove all people'],
+  ['islamic', 'لمسة إسلامية', 'Add a subtle Islamic touch (a distant minaret, domes or arches) without any text'],
+  ['simple', 'أبسط', 'Simplify the composition: fewer elements, more empty calm space'],
+];
+export function remixInstruction(keys, extra, aspect = '9:16') {
+  const fmt = { '9:16': 'vertical 9:16', '16:9': 'horizontal 16:9', '1:1': 'square 1:1', '4:5': 'portrait 4:5' }[aspect] || 'vertical 9:16';
+  const ch = (keys || []).map(k => CHANGES.find(c => c[0] === k)?.[2]).filter(Boolean);
+  return `Use the attached image only as inspiration for mood and style — do NOT copy it. Create a NEW, original ${fmt} cinematic image in the same calm, distant, elegant atmosphere: darkness with a few warm lights, cold deep teal-blue tones against warm amber, muted teal-and-orange color grade, soft diffused light, deep shadows, ultra-detailed, shot on an ARRI Alexa look.
+Changes I want:
+${[...ch, extra && `- ${extra}`].filter(Boolean).map(x => x.startsWith('- ') ? x : `- ${x}`).join('\n') || '- Keep the idea but change the composition and details so it is clearly a different picture'}
+Keep it simple and serene. No people, no text, no letters, no logos.
+After the image, also give me one short video prompt (8 seconds, very slow camera move, subtle motion only) for animating it.`;
+}

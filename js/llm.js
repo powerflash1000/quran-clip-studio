@@ -720,3 +720,23 @@ export async function pickKeywords(list) {
   }
   return res;
 }
+
+// ===== 🎨 معمل البرومبتات: «اعمل زي الصورة دي» جوه البرنامج (Gemini بيبص على الصورة) =====
+const REMIX_RULES = `You are a cinematic prompt writer for calm, distant, elegant scenes: darkness with a few warm lights, cold teal-blue against warm amber, mist/rain/snow, no people.
+Look at the image only for inspiration. Write a NEW original image prompt (not a copy) applying the requested changes, plus an 8-second video prompt with a very slow camera move and subtle motion.
+Always end prompts with "No people, no text, no letters, no logos." Return JSON only: {"seen":"one Egyptian Arabic sentence describing what you see","image":"...","video":"..."}`;
+export async function remixFromImage({ data, mime = 'image/jpeg', changes = [], extra = '', aspect = '9:16' }) {
+  const c = mediaConfig();
+  if (!c) throw new Error('محتاج مفتاح Gemini (مجاني) في ⚙️ الإعدادات — أو استخدم «📋 انسخ التعليمات» والصقها مع الصورة في Gemini أو ChatGPT');
+  const task = `Format: ${aspect}. Requested changes: ${changes.join('; ') || 'change the composition and details so it is clearly different'}${extra ? `; also: ${extra.replace(/[<>]/g, ' ').slice(0, 400)}` : ''}.`;
+  let j;
+  try {
+    j = await geminiGenerate(c, { systemInstruction: { parts: [{ text: REMIX_RULES }] }, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mime, data } }, { text: task }] }], generationConfig: { responseMimeType: 'application/json' } });
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error('الطلب ماوصلش لجوجل (النت). جرّب تاني.');
+    throw e;
+  }
+  const out = parseJson((j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(''));
+  if (!out.image) throw new Error('مقدرتش أكتب برومبت من الصورة دي — جرّب تاني');
+  return out;
+}

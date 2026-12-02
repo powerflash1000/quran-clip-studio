@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>معمل البرومبتات — استوديو مقاطع القرآن</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎨</text></svg>">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261202a">
+  <style>
+    body { margin: 0; }
+    .pl { max-width: 1180px; margin: 0 auto; padding: 14px 16px 60px; }
+    .pl h1 { font-size: 1.35rem; margin: 4px 0; }
+    .pl .tabs { display: flex; gap: 6px; margin: 12px 0; flex-wrap: wrap; }
+    .pl .tabs button.on { background: var(--primary); color: var(--primary-ink); }
+    .pl .grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+    @media (max-width: 860px) { .pl .grid { grid-template-columns: 1fr; } }
+    .pl .grp { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+    .pl .grp h3 { margin: 0 0 8px; font-size: .98rem; }
+    .pl .grp h3 small { color: var(--muted); font-weight: normal; }
+    .pl .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pl .chip { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 5px 11px; cursor: pointer; font: inherit; font-size: .9rem; }
+    .pl .chip.on { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
+    .pl .presets .chip { border-radius: 10px; }
+    .pl .out { position: sticky; top: 10px; }
+    .pl .box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+    .pl .box h3 { margin: 0 0 6px; font-size: 1rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .pl textarea { width: 100%; box-sizing: border-box; min-height: 150px; direction: ltr; text-align: left; font: 13px/1.5 ui-monospace, monospace; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--bg); color: var(--text); resize: vertical; }
+    .pl .links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .pl .links a { font-size: .85rem; }
+    .pl .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+    .pl .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 18px; text-align: center; cursor: pointer; }
+    .pl .drop img { max-width: 100%; max-height: 320px; border-radius: 8px; display: block; margin: 0 auto; }
+    .pl .muted { color: var(--muted); font-size: .88rem; }
+    .pl .ok { color: var(--good); }
+    .pl .err { color: var(--bad); }
+    .pl input[type=text] { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+  </style>
+</head>
+<body>
+  <div class="pl">
+    <h1>🎨 معمل البرومبتات</h1>
+    <div class="muted">مشاهد هادية بعيدة — ظلمة وفيها نور، شيك وبسيط. اختار والبرومبت بيتكتب قدامك؛ انسخه والصقه في Gemini (Nano Banana للصور / Veo في Flow للفيديو) أو ChatGPT — ببلاش من اشتراكك.</div>
+    <div class="tabs">
+      <button class="btn ghost on" data-tab="build" type="button">🧩 ابني مشهد</button>
+      <button class="btn ghost" data-tab="remix" type="button">🖼️ اعمل زي صورة (بلمستك)</button>
+    </div>
+
+    <section id="tab-build">
+      <div class="grid">
+        <div>
+          <div class="grp presets"><h3>⚡ ابدأ من نوع جاهز <small>(من النماذج اللي بعتها)</small></h3><div class="chips" id="presets"></div>
+            <div class="row"><button class="btn" id="surprise" type="button">🎲 مشهد من اختياري</button><button class="btn ghost" id="clear" type="button">🧹 فضّي الاختيارات</button></div>
+          </div>
+          <div id="groups"></div>
+        </div>
+        <div class="out">
+          <div class="box">
+            <div class="row"><b>المقاس:</b><span class="chips" id="aspects"></span></div>
+            <div class="row"><b>الأداة:</b><span class="chips" id="tools"></span></div>
+          </div>
+          <div class="box">
+            <h3>🖼️ برومبت الصورة <button class="btn" data-copy="img" type="button">📋 انسخ</button></h3>
+            <textarea id="img" spellcheck="false"></textarea>
+            <div class="links"><a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini ↗</a><a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT ↗</a><a href="https://labs.google/fx/tools/flow" target="_blank" rel="noopener">Flow ↗</a></div>
+          </div>
+          <div class="box">
+            <h3>🎬 برومبت الفيديو <button class="btn" data-copy="vid" type="button">📋 انسخ</button></h3>
+            <textarea id="vid" spellcheck="false" style="min-height:100px"></textarea>
+            <div class="muted">في Flow: ارفع الصورة اللي طلعت (Frames to Video) والصق ده — الحركة بتفضل بطيئة وهادية.</div>
+          </div>
+          <div class="muted">💡 تقدر تعدّل في النص بإيدك قبل ما تنسخ. «No people, no text» دايمًا في الآخر عشان المشهد يفضل نضيف للآيات.</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-remix" hidden>
+      <div class="grid">
+        <div>
+          <div class="grp">
+            <h3>١) حط الصورة اللي عجبتك</h3>
+            <div class="drop" id="drop" tabindex="0">📥 اسحبها هنا، أو دوس واختار، أو الصقها (Ctrl+V)</div>
+            <input type="file" id="file" accept="image/*" hidden>
+          </div>
+          <div class="grp"><h3>٢) عايز تغيّر إيه؟ <small>(عشان تطلع صورة جديدة بلمستك مش نسخة)</small></h3><div class="chips" id="changes"></div>
+            <div class="row" style="margin-top:8px"><input type="text" id="extra" placeholder="حاجة زيادة بكلامك (اختياري) — مثلًا: خلي فيه مركب صغيرة في البحيرة"></div>
+          </div>
+        </div>
+        <div class="out">
+          <div class="box">
+            <h3>📋 الطريقة المجانية <button class="btn" data-copy="rmx" type="button">📋 انسخ التعليمات</button></h3>
+            <div class="muted">انسخ ده، وافتح Gemini أو ChatGPT، ارفع نفس الصورة والصق التعليمات — هيعملك صورة جديدة بنفس الجو + برومبت فيديو.</div>
+            <textarea id="rmx" spellcheck="false"></textarea>
+            <div class="links"><a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini ↗</a><a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT ↗</a></div>
+          </div>
+          <div class="box">
+            <h3>🤖 أو خلّي البرنامج يبص على الصورة <button class="btn" id="analyze" type="button">✨ اكتب لي البرومبت</button></h3>
+            <div class="muted">بيستخدم مفتاح Gemini المجاني اللي في ⚙️ الإعدادات.</div>
+            <div id="an-status" class="muted"></div>
+            <div id="an-out" hidden>
+              <div id="an-seen" style="margin:6px 0"></div>
+              <h3>🖼️ صورة <button class="btn" data-copy="an-img" type="button">📋 انسخ</button></h3><textarea id="an-img" spellcheck="false"></textarea>
+              <h3>🎬 فيديو <button class="btn" data-copy="an-vid" type="button">📋 انسخ</button></h3><textarea id="an-vid" spellcheck="false" style="min-height:90px"></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module">
+    import { GROUPS, PRESETS, ASPECTS, CHANGES, compose, surprise, remixInstruction } from './js/promptlab.js?v=20261202a';
+    import { remixFromImage } from './js/llm.js?v=20261202a';
+    const $ = s => document.querySelector(s);
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const KEY = 'qcs:promptLab';
+    let st; try { st = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { st = {}; }
+    let sel = st.sel || structuredClone(PRESETS[0][1]);
+    let aspect = st.aspect || '9:16', tool = st.tool || 'gemini', changes = st.changes || ['angle'];
+    const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ sel, aspect, tool, changes })); } catch { /* مش مهم */ } };
+
+    // الأنواع الجاهزة
+    $('#presets').innerHTML = PRESETS.map((p, i) => `<button class="chip" type="button" data-p="${i}">${esc(p[0])}</button>`).join('');
+    $('#presets').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; sel = structuredClone(PRESETS[+b.dataset.p][1]); render(); };
+    $('#surprise').onclick = () => { sel = surprise(); render(); };
+    $('#clear').onclick = () => { sel = { shot: 'wide', palette: 'teal' }; render(); };
+
+    // القوايم
+    $('#groups').innerHTML = GROUPS.map(g => `<div class="grp"><h3>${esc(g.name)} <small>${g.single ? '(واحد)' : '(اختار أكتر من واحد)'}</small></h3><div class="chips" data-g="${g.id}">${g.items.map(i => `<button class="chip" type="button" data-k="${i[0]}">${esc(i[1])}</button>`).join('')}</div></div>`).join('');
+    $('#groups').onclick = e => {
+      const b = e.target.closest('[data-k]'); if (!b) return;
+      const gid = b.parentElement.dataset.g, g = GROUPS.find(x => x.id === gid), k = b.dataset.k;
+      if (g.single) sel[gid] = sel[gid] === k ? '' : k;
+      else { const a = new Set(sel[gid] || []); a.has(k) ? a.delete(k) : a.add(k); sel[gid] = [...a]; }
+      render();
+    };
+    $('#aspects').innerHTML = Object.entries(ASPECTS).map(([k, v]) => `<button class="chip" type="button" data-a="${k}">${esc(v)}</button>`).join('');
+    $('#aspects').onclick = e => { const b = e.target.closest('[data-a]'); if (b) { aspect = b.dataset.a; render(); } };
+    const TOOLS = { gemini: 'Gemini / ChatGPT / Flow', midjourney: 'Midjourney' };
+    $('#tools').innerHTML = Object.entries(TOOLS).map(([k, v]) => `<button class="chip" type="button" data-t="${k}">${esc(v)}</button>`).join('');
+    $('#tools').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { tool = b.dataset.t; render(); } };
+
+    function render() {
+      document.querySelectorAll('#groups [data-g]').forEach(box => {
+        const v = sel[box.dataset.g]; const on = new Set(Array.isArray(v) ? v : v ? [v] : []);
+        box.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', on.has(b.dataset.k)));
+      });
+      document.querySelectorAll('#aspects [data-a]').forEach(b => b.classList.toggle('on', b.dataset.a === aspect));
+      document.querySelectorAll('#tools [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tool));
+      const r = compose(sel, { aspect, tool });
+      $('#img').value = r.image; $('#vid').value = r.video;
+      document.querySelectorAll('#changes [data-c]').forEach(b => b.classList.toggle('on', changes.includes(b.dataset.c)));
+      $('#rmx').value = remixInstruction(changes, $('#extra').value.trim(), aspect);
+      persist();
+    }
+
+    // نسخ
+    document.addEventListener('click', async e => {
+      const b = e.target.closest('[data-copy]'); if (!b) return;
+      const t = $('#' + b.dataset.copy).value;
+      try { await navigator.clipboard.writeText(t); } catch { const ta = $('#' + b.dataset.copy); ta.select(); document.execCommand('copy'); }
+      const o = b.textContent; b.textContent = '✅ اتنسخ'; setTimeout(() => (b.textContent = o), 1400);
+    });
+
+    // التابات
+    document.querySelectorAll('.tabs [data-tab]').forEach(b => b.onclick = () => {
+      document.querySelectorAll('.tabs [data-tab]').forEach(x => x.classList.toggle('on', x === b));
+      $('#tab-build').hidden = b.dataset.tab !== 'build'; $('#tab-remix').hidden = b.dataset.tab !== 'remix';
+    });
+
+    // اعمل زي الصورة
+    $('#changes').innerHTML = CHANGES.map(c => `<button class="chip" type="button" data-c="${c[0]}">${esc(c[1])}</button>`).join('');
+    $('#changes').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; const k = b.dataset.c; changes = changes.includes(k) ? changes.filter(x => x !== k) : [...changes, k]; render(); };
+    $('#extra').oninput = render;
+    let img = null; // { data, mime }
+    function takeFile(f) {
+      if (!f || !f.type.startsWith('image/')) return;
+      const url = URL.createObjectURL(f);
+      const im = new Image();
+      im.onload = () => {
+        // نصغّرها لـ 1024 عشان الطلب يبقى خفيف
+        const s = Math.min(1, 1024 / Math.max(im.width, im.height));
+        const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        img = { data: c.toDataURL('image/jpeg', 0.88).split(',')[1], mime: 'image/jpeg' };
+        $('#drop').innerHTML = `<img src="${url}" alt=""><div class="muted" style="margin-top:6px">دوس عشان تغيّرها</div>`;
+      };
+      im.src = url;
+    }
+    $('#drop').onclick = () => $('#file').click();
+    $('#file').onchange = e => takeFile(e.target.files[0]);
+    $('#drop').ondragover = e => e.preventDefault();
+    $('#drop').ondrop = e => { e.preventDefault(); takeFile(e.dataTransfer.files[0]); };
+    document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/')); if (f) { takeFile(f); document.querySelector('[data-tab=remix]').click(); } });
+    let run = 0;
+    $('#analyze').onclick = async () => {
+      if (!img) { $('#an-status').innerHTML = '<span class="err">حط الصورة الأول ☝️</span>'; return; }
+      const my = ++run, t0 = Date.now();
+      const tick = setInterval(() => { if (my === run) $('#an-status').textContent = `⏳ Gemini بيبص على الصورة… ${Math.round((Date.now() - t0) / 1000)}ث`; }, 500);
+      try {
+        const r = await Promise.race([
+          remixFromImage({ ...img, changes: changes.map(k => CHANGES.find(c => c[0] === k)?.[2]).filter(Boolean), extra: $('#extra').value.trim(), aspect }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('طوّل أكتر من دقيقة ونص — جرّب تاني أو استخدم الطريقة المجانية')), 90000)),
+        ]);
+        if (my !== run) return;
+        $('#an-out').hidden = false; $('#an-seen').textContent = r.seen ? '👀 ' + r.seen : '';
+        $('#an-img').value = r.image; $('#an-vid').value = r.video || '';
+        $('#an-status').innerHTML = '<span class="ok">✅ جاهز — انسخ والصق</span>';
+      } catch (e) { if (my === run) $('#an-status').innerHTML = `<span class="err">${esc(e.message || e)}</span>`; }
+      finally { clearInterval(tick); }
+    };
+    render();
+  </script>
+</body>
+</html>

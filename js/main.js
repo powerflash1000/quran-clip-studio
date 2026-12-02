@@ -8276,6 +8276,11 @@ async function init() {
     if (!w) location.href = 'hashtags.html';
     else w.focus();
   };
+  $('#btn-prompts').onclick = () => {
+    const w = window.open('prompts.html', 'qcs-prompts', 'width=1200,height=900');
+    if (!w) location.href = 'prompts.html';
+    else w.focus();
+  };
   $('#btn-research').onclick = () => {
     const w = window.open('research.html', 'qcs-research', 'width=1150,height=880');
     if (!w) location.href = 'research.html'; // لو المتصفح منع النوافذ

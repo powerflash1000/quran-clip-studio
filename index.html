@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Scheherazade+New:wght@400;700&family=Noto+Nastaliq+Urdu&family=Lateef&family=Mirza:wght@400;700&family=Cairo:wght@400;700&family=El+Messiri:wght@400;700&family=Lalezar&family=Reem+Kufi:wght@400;700&family=Tajawal:wght@400;700&display=swap">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261201e">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261202a">
 </head>
 <body>
   <header class="topbar">
@@ -23,6 +23,7 @@
     <div class="btn-row" style="margin:0">
       <a class="btn ghost" id="btn-radar" href="https://powerflash1000.github.io/news-reels-studio/radar.html" target="qcs-radar" rel="noopener" title="الرادار (من استوديو ريلز الأخبار): الترند في ١٦ دولة، الجديد، اللي طالع في كذا دولة، ويوتيوب الأكثر مشاهدة">📡<span class="lbl"> الرادار</span></a>
       <button class="btn ghost" id="btn-hashtags" type="button" title="نافذة منفصلة: فين الترند والهاشتاجات في كل بلد، بحث عن أي هاشتاج في كل المنصات، واقتراح هاشتاجات للريل">#️⃣<span class="lbl"> هاشتاجات</span></button>
+      <button class="btn ghost" id="btn-prompts" type="button" title="نافذة منفصلة: ابني برومبت مشهد هادي (ليل، قمر، مطر، زاوية…) أو اعمل زي صورة عجبتك — للصق في Gemini/Flow/ChatGPT">🎨<span class="lbl"> برومبتات</span></button>
       <button class="btn ghost" id="btn-research" type="button" title="نافذة منفصلة: بحث في القرآن، التفاسير، الترجمات، وروابط للقراءات والإعراب وأسباب النزول في الباحث القرآني">🔎<span class="lbl"> الباحث</span></button>
       <button class="btn ghost" id="btn-live" type="button" title="بث مباشر مستمر: قايمة تلاوات وأدعية بتشتغل ورا بعض">🔴<span class="lbl"> بث</span></button>
       <button class="btn ghost" id="btn-plan" type="button" title="المواسم الجاية ومواعيد النشر وسجل اللي نشرته">📅<span class="lbl"> المخطط</span></button>
@@ -716,7 +717,7 @@
   </nav>
 
   <footer class="foot">
-    <div class="muted" id="app-version">الإصدار 20261201e</div>
+    <div class="muted" id="app-version">الإصدار 20261202a</div>
     نص المصحف: مجمع الملك فهد (QuranEnc) · التلاوات: EveryAyah.com و Islamic Network · الأحاديث: hadith-api ·
     الخط: KFGQPC Uthmanic Script HAFS · توقيت الكلمات: quran-align (Collin Fair, CC BY 4.0)
   </footer>
@@ -1278,7 +1279,7 @@
         <h2 class="grow" id="gen-title">🎨 خلفيات بالذكاء الاصطناعي</h2>
         <button class="btn icon" id="gen-close" type="button" title="اقفل">✕</button>
       </div>
-      <p class="hint">البرنامج بيكتب برومبت (وصف منظر بالإنجليزي) يناسب الجو العام للآيات. انسخه، وافتح الأداة، وولّد هناك، ونزّل اللي ولّدته على جهازك، وارجع دوس «📥 حط اللي ولّدته». البرومبتات بتمنع الناس والحيوانات والكتابة والأماكن المقدسة، والنص القرآني بيتكتب فوق الخلفية من البرنامج.</p>
+      <p class="hint">البرنامج بيكتب برومبت (وصف منظر بالإنجليزي) يناسب الجو العام للآيات. انسخه، وافتح الأداة، وولّد هناك، ونزّل اللي ولّدته على جهازك، وارجع دوس «📥 حط اللي ولّدته». البرومبتات بتمنع الناس والحيوانات والكتابة والأماكن المقدسة، والنص القرآني بيتكتب فوق الخلفية من البرنامج. <a href="prompts.html" target="qcs-prompts">🎨 أو ابني مشهدك بإيدك في «معمل البرومبتات» ↗</a></p>
       <div class="row wrap">
         <label>الأداة <select id="gen-tool"></select></label>
         <label>الشكل <select id="gen-style"></select></label>
@@ -1926,6 +1927,6 @@
     </li>
   </template>
 
-  <script type="module" src="js/main.js?v=20261201e"></script>
+  <script type="module" src="js/main.js?v=20261202a"></script>
 </body>
 </html>
