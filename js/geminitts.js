@@ -46,6 +46,53 @@ export const STYLE_HINT = 'مثلًا: Speak slowly in a calm, gentle, reverent 
 // تعليمات النطق بالتشكيل (بتتبعت تعليمات منفصلة، مش جوه النص)
 export const DIAC_RULE = 'You are reading fully vowelized Classical Arabic (fusha). Pronounce every word exactly as its written diacritics (tashkeel) indicate, letter by letter — damma, fatha, kasra, sukun, shadda and tanween — even when it differs from the more common form of the word. Passive verbs stay passive (e.g. أُدْخِلَ is "udkhila", يُدْخِلُ is "yudkhilu"). Do not drop or change any vowel, and do not read in a dialect.';
 
+// الكلمات اللي الموديل بيغلط فيها غالبًا: أولها همزة مضمومة (أُدْخِلَ)، أو مبني للمجهول (فُعِلَ / يُفْعَلُ)،
+// أو كلمة قصيرة فيها ضمة بس (لما تكتب «أُدخل» في «✏️ صلّح كلمة»). بنكتب نطقها بحروف لاتيني في التعليمات بس — النص نفسه مابيتغيّرش
+const TR = { 'ء': "'", 'أ': "'", 'إ': "'", 'آ': "'aa", 'ؤ': "'", 'ئ': "'", 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'j', 'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'dh', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh', 'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': "'", 'غ': 'gh', 'ف': 'f', 'ق': 'q', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'ة': 'h', 'و': 'w', 'ي': 'y', 'ى': 'a', 'ا': '' };
+const VW = { '\u064E': 'a', '\u064F': 'u', '\u0650': 'i', '\u064B': 'an', '\u064C': 'un', '\u064D': 'in', '\u0652': '' };
+export function translit(word) {
+  // الشدة قبل الحركة دايمًا (بعض الكتب بتكتبها بعدها)
+  const w = String(word).replace(/[^\u0621-\u0652]/g, '').replace(/([\u064B-\u0650\u0652])\u0651/g, '\u0651$1');
+  let out = '', prev = '', lastV = '';
+  for (let i = 0; i < w.length; i++) {
+    const c = w[i];
+    if (c === '\u0651') { out += prev; continue; } // شدة: نكرر الحرف
+    if (c in VW) { out += VW[c]; lastV = VW[c]; continue; }
+    const nextIsMark = /[\u064B-\u0652]/.test(w[i + 1] || '');
+    // حروف المد: ا بعد فتحة، و بعد ضمة، ي بعد كسرة
+    if (c === 'ا' && i > 0) { out += lastV === 'a' ? 'a' : (i === 1 ? '' : 'a'); prev = ''; lastV = 'a'; continue; }
+    if (c === 'و' && lastV === 'u' && !nextIsMark) { out += 'u'; continue; }
+    if (c === 'ي' && lastV === 'i' && !nextIsMark) { out += 'i'; continue; }
+    if (c === 'ا' && i === 0) { out += w[1] === 'ل' ? 'a' : ''; continue; } // همزة وصل: «ال»
+    const t = c === 'ة' && /[\u064B-\u0650]/.test(w[i + 1] || '') ? 't' : (TR[c] ?? '');
+    out += (i === 0 && t === "'") ? '' : t; prev = t; lastV = '';
+  }
+  return out;
+}
+const PREFIX = /^(?:[وف])?/;
+function tricky(word) {
+  const core = word.replace(/[^\u0621-\u0652]/g, '').replace(PREFIX, m => (m && /^[وف][\u064E]/.test(word) ? '' : m));
+  const w = core.replace(/^[وف]\u064E/, '');
+  if (/^[أإ]\u064F/.test(w)) return true; // أُدْخِلَ / أُمِرْتُ
+  if (/^[\u0621-\u064A]\u064F[\u0621-\u064A]\u0650[\u0621-\u064A]\u064E?$/.test(w)) return true; // فُعِلَ
+  if (/^[يت]\u064F[\u0621-\u064A]\u0652[\u0621-\u064A]\u064E/.test(w)) return true; // يُفْعَلُ
+  return false;
+}
+export function diacRule(text) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const short = words.length <= 3; // «✏️ صلّح كلمة»: نكتب نطق كل كلمة
+  const hard = [...new Set(words.filter(w => /[\u064B-\u0652]/.test(w) && (short || tricky(w))))].slice(0, 15);
+  const hints = hard.map(w => {
+    const c = w.replace(/[^\u0621-\u0652]/g, '');
+    const letters = c.replace(/[\u064B-\u0652]/g, '').length, marks = (c.match(/[\u064B-\u0652]/g) || []).length;
+    if (marks >= letters - 1) return `${c} = "${translit(c)}"`;
+    // تشكيل ناقص (زي «أُدخل»): نقول بس الحركة اللي مكتوبة على أول حرف
+    const first = /^[وف]?[\u0621-\u064A]([\u064E-\u0650])/.exec(c)?.[1];
+    return first ? `${c} starts with "${VW[first]}" on its first letter (not any other vowel)` : '';
+  }).filter(Boolean);
+  return DIAC_RULE + (hints.length ? ` Exact pronunciation of these words (follow it strictly): ${hints.join('; ')}.` : '');
+}
+
 // المفتاح: الخاص بالصوت، أو مفتاح Gemini من مساعد الكتابة
 export function key() {
   const s = getSettings();
@@ -85,7 +132,7 @@ export async function speak(text, voice = '', extraStyle = '') {
   const models = await pickModels(k);
   // النص متشكّل (حديث/دعاء): لازم الموديل يمشي على التشكيل المكتوب، مش على النطق المشهور للكلمة
   // (مثلًا «أُدْخِلَ» مبني للمجهول = «أُدخِلَ» مش «أَدخُل»)
-  const diac = (text.match(/[\u064B-\u0652]/g) || []).length > 3 ? DIAC_RULE : '';
+  const diac = /[\u064B-\u0652]/.test(text) ? diacRule(text) : '';
   const style = [diac, s.gttsStyle, extraStyle].map(x => (x || '').trim()).filter(Boolean).join(' ');
   const voiceName = voice || s.gttsVoice || 'Charon';
   const send = (model, withStyle) => retryFetch(`${API}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(k)}`, {
