@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Scheherazade+New:wght@400;700&family=Noto+Nastaliq+Urdu&family=Lateef&family=Mirza:wght@400;700&family=Cairo:wght@400;700&family=El+Messiri:wght@400;700&family=Lalezar&family=Reem+Kufi:wght@400;700&family=Tajawal:wght@400;700&display=swap">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261202d">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261203a">
 </head>
 <body>
   <header class="topbar">
@@ -493,6 +493,22 @@
           <label class="logo-xy">رأسي ٪ <input type="range" id="logoY" min="0" max="100" step="1"></label>
         </div>
         <p class="hint">الأفضل لوجو PNG بخلفية شفافة. لو اللوجو والعلامة في نفس المكان، العلامة بتتحط تحت اللوجو (أو فوقه لو تحت).</p>
+        <h3>🪶 ماسك (الخلفية جوه شكل)</h3>
+        <div class="grid2">
+          <label>الشكل <select id="mask"></select></label>
+          <label>برّه الشكل <select id="maskBg"></select></label>
+          <label>الحافة <select id="maskEdge"></select></label>
+          <label>حجم الشكل <input type="range" id="maskSize" min="55" max="110" step="1"></label>
+        </div>
+        <div class="btn-row"><button class="btn" id="mask-png" type="button" title="الماسك لوحده PNG والشكل شفاف — تحطه فوق أي صورة أو فيديو في أي برنامج (CapCut، فوتوشوب…)">⬇️ نزّل الماسك PNG</button></div>
+        <p class="hint">الصورة أو الفيديو اللي في الخلفية بيظهر جوه الشكل (ريشة، قلب، هلال، محراب، قبة ومآذن، فانوس…) والباقي أبيض أو كريمي أو نفس الخلفية مغبّشة. الأشكال بتظهر في الريل وفي «📸 صورة» كمان.</p>
+        <h3>🐜 هوك أول الفيديو (يخلّي اللي بيقلّب يقف)</h3>
+        <div class="grid2">
+          <label>الهوك <select id="hook"></select></label>
+          <label>مدته (ث) <input type="number" id="hookSecs" min="1" max="8" step="0.5"></label>
+        </div>
+        <div class="btn-row"><button class="btn" id="hook-preview" type="button">▶ جرّب الهوك</button></div>
+        <p class="hint">حاجة صغيرة شكلها حقيقي على الشاشة في أول ثواني — نملة ماشية، نحلة، شعرة، نقط مية، ركن بيتحرق — فاللي بيقلّب يفتكرها على موبايله ويقف أو يحط صباعه. بتختفي لوحدها. 💡 النملة/النحلة/العنكبوت حلوين مع سورة النمل والنحل والعنكبوت. ❌ ماتعملش زرار تشغيل أو إشعار مزيّف — المنصات بتعتبره خداع وبتقلّل الوصول.</p>
         <h3>🖼️ لوحة للتلفزيون (برواز + حركة هادية)</h3>
         <div class="grid2">
           <label>البرواز <select id="frame"></select></label>
@@ -717,7 +733,7 @@
   </nav>
 
   <footer class="foot">
-    <div class="muted" id="app-version">الإصدار 20261202d</div>
+    <div class="muted" id="app-version">الإصدار 20261203a</div>
     نص المصحف: مجمع الملك فهد (QuranEnc) · التلاوات: EveryAyah.com و Islamic Network · الأحاديث: hadith-api ·
     الخط: KFGQPC Uthmanic Script HAFS · توقيت الكلمات: quran-align (Collin Fair, CC BY 4.0)
   </footer>
@@ -1927,6 +1943,6 @@
     </li>
   </template>
 
-  <script type="module" src="js/main.js?v=20261202d"></script>
+  <script type="module" src="js/main.js?v=20261203a"></script>
 </body>
 </html>

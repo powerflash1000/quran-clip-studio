@@ -62,6 +62,9 @@ export const DEFAULT_STYLE = {
   pattern: '',              // زخرفة إسلامية خفيفة على اللون/التدرّج
   kenBurns: '',             // حركة الخلفية الهادية (بتلف وترجع لأولها)
   loop: false,              // مقطع بيتكرر من غير ما يبان القطع
+  // 🪶 ماسك (الخلفية جوه شكل) + 🐜 هوك أول الفيديو
+  mask: '', maskBg: 'white', maskEdge: 'soft', maskSize: 92,
+  hook: '', hookSecs: 3,
 };
 
 const BUILTIN = {

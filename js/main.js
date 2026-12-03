@@ -42,6 +42,8 @@ import * as ST from './stats.js';
 import { youtubeChapters } from './chapters.js';
 import { ZONES, INKS } from './zone.js';
 import { FRAMES, KEN_BURNS, PATTERNS } from './frame.js';
+import { MASKS, MASK_BGS, MASK_EDGES, maskPng } from './masks.js';
+import { HOOKS, drawHook, hookSecs } from './hooks.js';
 import * as ZS from './zsounds.js';
 import * as MQ from './mp3quran.js';
 import { openWordFix, estimateWords } from './wordfix.js';
@@ -495,8 +497,22 @@ function drawFrame(seg, analyser, t = null, idle = false) {
   const sa = subPrev ? (performance.now() - subPrev) / 1000 : player && t != null ? BR.subCardAge(st, player.duration, t) : null;
   if (sa != null && sa <= BR.SUB_SECS) drawSubCard2(sa);
   if (analyser && state.style.waveform) drawWave(ctx, W, H, analyser, state.style.accent);
+  // 🐜 هوك أول الفيديو: وقت التشغيل، أو لما تدوس «▶ جرّب الهوك»
+  const ht = hookPrev ? (performance.now() - hookPrev) / 1000 : player && t != null ? t : null;
+  if (ht != null && !st.loop) drawHook(ctx, W, H, st, ht);
 }
-let subPrev = 0;
+let subPrev = 0, hookPrev = 0;
+function previewHook() {
+  if (player || !state.style.hook) return;
+  hookPrev = performance.now();
+  const step = () => {
+    if (!hookPrev) return;
+    if ((performance.now() - hookPrev) / 1000 > hookSecs(state.style)) { hookPrev = 0; drawFrame(previewSegs[state.segIndex]); return; }
+    drawFrame(previewSegs[state.segIndex], null, null, true);
+    requestAnimationFrame(step);
+  };
+  step();
+}
 const drawSubCard2 = age => BR.drawSubCard(ctx, canvas.width, canvas.height, state.style, age, textFont(state.style));
 function previewSubCard() {
   if (player) return;
@@ -3287,7 +3303,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs'];
 
 function applyStyleToInputs() {
   const st = state.style;
@@ -3361,6 +3377,7 @@ function setupStyle() {
   ctInk = inkUI('#ct-ink', '#ct-ink-pick', () => {});
   syncInk(state.style.countInk || '');
   $('#countTheme').innerHTML = $('#ct-theme').innerHTML = Object.entries(WHEEL_THEMES).map(([k, t]) => `<option value="${k}">🎨 ${t.name}</option>`).join('');
+  $('#mask').innerHTML = opts(MASKS); $('#maskBg').innerHTML = opts(MASK_BGS); $('#maskEdge').innerHTML = opts(MASK_EDGES); $('#hook').innerHTML = opts(HOOKS);
   $('#frame').innerHTML = opts(FRAMES); $('#kenBurns').innerHTML = opts(KEN_BURNS); $('#pattern').innerHTML = opts(PATTERNS);
   for (const [id, o] of [['handlePos', BR.POSITIONS], ['logoPos', BR.POSITIONS], ['look', BR.LOOKS], ['light', BR.LIGHTS], ['cardTrans', BR.CARD_TRANS], ['bumper', BR.BUMPERS], ['subCard', BR.SUB_CARD], ['subCardPos', BR.SUB_POS]]) $('#' + id).innerHTML = opts(o);
   $('#recFx').innerHTML = Object.entries(REC_FX).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
@@ -3405,6 +3422,14 @@ function setupStyle() {
   };
   ['handlePos', 'logoPos'].forEach(id => $('#' + id).addEventListener('input', brandUi));
   $('#sub-preview').onclick = previewSubCard;
+  $('#hook-preview').onclick = () => { if (!state.style.hook) { status('اختار هوك الأول من القايمة.'); return; } previewHook(); };
+  $('#mask-png').onclick = async () => {
+    if (!state.style.mask) { status('اختار شكل الماسك الأول.'); return; }
+    const [w, h] = state.style.aspect === '16:9' ? [1920, 1080] : state.style.aspect === '1:1' ? [1080, 1080] : state.style.aspect === '4:5' ? [1080, 1350] : [1080, 1920];
+    const blob = await maskPng(w, h, state.style);
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `mask-${state.style.mask}-${w}x${h}.png` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
   // ⏱ مزامنة الكلام: زراير ±0.1 ث + صفر
   document.querySelectorAll('[data-wsync]').forEach(bt => bt.onclick = () => {
     const d = bt.dataset.wsync, el = $('#wordSync');

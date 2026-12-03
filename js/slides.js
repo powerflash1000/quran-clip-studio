@@ -1,3 +1,4 @@
+import { drawMask, maskPath } from './masks.js';
 import { lookLayers, lookVignette, drawBrand, drawBumper, drawCardTrans } from './brand.js';
 import { currentZone, ZONE_SRC, SAFE_UI, safeUIOn, textBgLum } from './zone.js';
 import { keysFor, tokens as keyTokens, KEY_CATS } from './keywords.js';
@@ -163,7 +164,12 @@ function frameLayer(W, H, style, fg, A) {
 
 // 🎨 موشن بالذكاء الاصطناعي (main.js بيوصّل motion.js هنا): خلفية «motion» بترسم مشهد الكود اللي اتولّد
 export const MOTION_LAYER = { draw: null, prepare: null, begin: null };
+// 🪶 الماسك بيترسم فوق الخلفية مباشرة (تحت الكلام)
 export function drawBackground(ctx, W, H, style, media, clock = null) {
+  drawBackgroundBase(ctx, W, H, style, media, clock);
+  if (style?.mask) drawMask(ctx, W, H, style);
+}
+function drawBackgroundBase(ctx, W, H, style, media, clock = null) {
   if (style?.bgType === 'motion' && MOTION_LAYER.draw?.(ctx, W, H, clock)) return;
   ZONE_SRC.el = media?.el || null; // 📐 مكان الكلام التلقائي بيحلل الخلفية دي
   const still = !media || media.kind === 'image';
@@ -1019,7 +1025,8 @@ export function drawOverlay(ctx, W, H, seg, style) {
   const R = artRect(W, H, style), framed = R.w !== W;
   if (style.dim > 0 && style.bgType !== 'paper') { // الورق مايتغمّقش (الحبر غامق أصلًا)
     ctx.fillStyle = `rgba(0,0,0,${style.dim})`;
-    ctx.fillRect(R.x, R.y, R.w, R.h);
+    const mp = maskPath(W, H, style); // 🪶 مع الماسك: التعتيم جوه الشكل بس
+    if (mp) ctx.fill(mp); else ctx.fillRect(R.x, R.y, R.w, R.h);
   }
   if (!seg) { ctx.restore(); return; }
   // مقدمة / خاتمة القناة
