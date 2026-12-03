@@ -1,3 +1,4 @@
+import { drawHookStill } from './hooks.js';
 import { drawLight } from './brand.js';
 import { encodeWav } from './audio.js';
 import { getFFmpeg, run, cleanup } from './ffmpeg.js';
@@ -64,11 +65,12 @@ export async function renderOverlayPng(W, H, seg, style) {
 }
 
 // صورة ثابتة واحدة (منشور) = خلفية + نص
-export async function renderStill(W, H, seg, style, media) {
+export async function renderStill(W, H, seg, style, media, withHook = false) {
   const c = newCanvas(W, H);
   const ctx = c.getContext('2d');
   drawBackground(ctx, W, H, style, media);
   if (style.light) drawLight(ctx, W, H, style, 2);
+  if (withHook && style.hook) drawHookStill(ctx, W, H, style.hook, style.hookScale); // 🐜 لقطة ثابتة من الهوك (تحت الكلام)
   drawOverlay(ctx, W, H, seg, style);
   return canvasToPng(c);
 }

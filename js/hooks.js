@@ -234,7 +234,8 @@ export function drawHook(g, W, H, style, t) {
   if (!kind || !HOOKS[kind] || t == null || t < 0) return;
   const secs = hookSecs(style);
   if (t > secs) return;
-  const u = Math.min(W, H);
+  // 🔍 حجم الهوك (٪): النملة أكبر أو أصغر، والحرق/الشرخ أوسع
+  const u = Math.min(W, H) * clamp((Number(style.hookScale) || 100) / 100, 0.4, 3);
   const keep = kind === 'burn' || kind === 'crack';
   const alpha = keep ? 1 - ease(clamp((t - secs + 0.35) / 0.35)) : 1 - ease(clamp((t - secs + 0.5) / 0.5));
   g.save(); g.globalAlpha = alpha;
@@ -259,4 +260,11 @@ export function drawHook(g, W, H, style, t) {
   else if (kind === 'burn') burn(g, W, H, t, secs, u);
   else if (kind === 'crack') crack(g, W, H, t, u);
   g.restore();
+}
+
+// 🖼️ للبوست/الصورة المصغّرة: لقطة ثابتة من الهوك في أحلى لحظة (النمل في نص الطريق، الحرق كامل، الشرخ ظاهر)
+const STILL_T = { ants: 2.1, ant1: 2.1, bee: 2.2, ladybug: 2.2, spider: 2.0, hair: 1, drops: 1.6, burn: 2.3, crack: 1.2 };
+export function drawHookStill(g, W, H, kind, scale = 100) {
+  if (!kind || !HOOKS[kind]) return;
+  drawHook(g, W, H, { hook: kind, hookSecs: 3, hookScale: scale }, STILL_T[kind] ?? 1.5);
 }

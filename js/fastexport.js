@@ -218,11 +218,11 @@ export async function fastExportVideo(project, cfg, onProgress, onStage) {
       ctx.globalAlpha = 1;
     }
     if (style.light) { if (style.loop) drawLightLoop(ctx, W, H, style, t, D); else drawLight(ctx, W, H, style, t); }
+    if (style.hook && !style.loop) drawHook(ctx, W, H, style, t); // تحت الكلام
     ctx.drawImage(ov, 0, 0);
     const sa = style.subCard ? subCardAge(style, timeline.duration, t) : null;
     if (sa != null) drawSubCard(ctx, W, H, style, sa, textFont(style));
     if (waveform) drawWaveAt(ctx, W, H, timeline, t, style.accent);
-    if (style.hook && !style.loop) drawHook(ctx, W, H, style, t);
 
     const vf = new VideoFrame(canvas, { timestamp: Math.round(i * frameDur), duration: Math.round(frameDur) });
     venc.encode(vf, { keyFrame: i % (FPS * 2) === 0 });

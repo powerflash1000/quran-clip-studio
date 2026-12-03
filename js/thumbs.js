@@ -63,6 +63,7 @@ export function drawThumb(g, W, H, o) {
   const vig = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
   vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,0.55)');
   g.fillStyle = vig; g.fillRect(0, 0, W, H);
+  o.under?.(g, W, H); // 🐜 الهوك تحت الكلام (عمره ما يغطي الآية)
 
   g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 24 * u;

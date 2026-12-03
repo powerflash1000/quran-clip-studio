@@ -64,7 +64,7 @@ export const DEFAULT_STYLE = {
   loop: false,              // مقطع بيتكرر من غير ما يبان القطع
   // 🪶 ماسك (الخلفية جوه شكل) + 🐜 هوك أول الفيديو
   mask: '', maskBg: 'white', maskEdge: 'soft', maskSize: 92,
-  hook: '', hookSecs: 3,
+  hook: '', hookSecs: 3, hookScale: 100,
 };
 
 const BUILTIN = {

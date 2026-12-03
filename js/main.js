@@ -43,7 +43,7 @@ import { youtubeChapters } from './chapters.js';
 import { ZONES, INKS } from './zone.js';
 import { FRAMES, KEN_BURNS, PATTERNS } from './frame.js';
 import { MASKS, MASK_BGS, MASK_EDGES, maskPng } from './masks.js';
-import { HOOKS, drawHook, hookSecs } from './hooks.js';
+import { HOOKS, drawHook, hookSecs, drawHookStill } from './hooks.js';
 import * as ZS from './zsounds.js';
 import * as MQ from './mp3quran.js';
 import { openWordFix, estimateWords } from './wordfix.js';
@@ -479,6 +479,9 @@ function drawFrame(seg, analyser, t = null, idle = false) {
   drawBackground(ctx, W, H, st, pb.cur, clock);
   ctx.globalAlpha = 1;
   BR.drawLight(ctx, W, H, st, t ?? 2);
+  // 🐜 هوك أول الفيديو (تحت الكلام — عمره ما يغطي الآية): وقت التشغيل، أو لما تدوس «▶ جرّب الهوك»
+  const ht = hookPrev ? (performance.now() - hookPrev) / 1000 : player && t != null ? t : null;
+  if (ht != null && (hookPrev || !st.loop)) drawHook(ctx, W, H, hookPrev ? state.style : st, ht);
   if (idle) {
     const key = `${ovCache.ver}|${W}x${H}|${state.segIndex}`;
     if (ovCache.key !== key || !ovCache.canvas) {
@@ -497,10 +500,50 @@ function drawFrame(seg, analyser, t = null, idle = false) {
   const sa = subPrev ? (performance.now() - subPrev) / 1000 : player && t != null ? BR.subCardAge(st, player.duration, t) : null;
   if (sa != null && sa <= BR.SUB_SECS) drawSubCard2(sa);
   if (analyser && state.style.waveform) drawWave(ctx, W, H, analyser, state.style.accent);
-  // 🐜 هوك أول الفيديو: وقت التشغيل، أو لما تدوس «▶ جرّب الهوك»
-  const ht = hookPrev ? (performance.now() - hookPrev) / 1000 : player && t != null ? t : null;
-  if (ht != null && (hookPrev || !st.loop)) drawHook(ctx, W, H, hookPrev ? state.style : st, ht);
 }
+// 🐜 اختيار الهوك وحجمه جوه التصدير (الفيديو) والبوست والصورة المصغّرة
+function hookPickerHTML(where) {
+  const opts = Object.entries(HOOKS).map(([k, v]) => `<option value="${k}">${k ? v : 'من غير هوك'}</option>`).join('');
+  return `<div class="row wrap" style="margin:.3rem 0;gap:.6rem;align-items:center">
+    <label>🐜 الهوك${where === 'export' ? ' في الفيديو' : ''} <select data-k="kind">${opts}</select></label>
+    <label>🔍 الحجم <input type="range" data-k="scale" min="50" max="250" step="10"> <span data-k="pct"></span></label>
+    ${where === 'export' ? '<button class="btn ghost" data-k="try" type="button">▶ جرّبه</button>' : ''}
+  </div>`;
+}
+const hookBox = where => document.querySelector(`.hook-pick[data-hp="${where}"]`);
+function hookVal(where) {
+  const b = hookBox(where); if (!b) return { kind: '', scale: 100 };
+  return { kind: b.querySelector('[data-k=kind]').value, scale: Number(b.querySelector('[data-k=scale]').value) || 100 };
+}
+function setHookPicker(where, kind, scale) {
+  const b = hookBox(where); if (!b) return;
+  b.querySelector('[data-k=kind]').value = kind || '';
+  b.querySelector('[data-k=scale]').value = scale || 100;
+  b.querySelector('[data-k=pct]').textContent = `${scale || 100}٪`;
+}
+function setupHookPickers(onPost, onThumb) {
+  for (const where of ['export', 'post', 'thumb']) {
+    const b = hookBox(where); if (!b) continue;
+    b.innerHTML = hookPickerHTML(where);
+    setHookPicker(where, state.style.hook, state.style.hookScale);
+    b.addEventListener('input', () => {
+      const v = hookVal(where);
+      b.querySelector('[data-k=pct]').textContent = `${v.scale}٪`;
+      if (where === 'export') { // نفس إعداد الهوك اللي في «الشكل»
+        state.style.hook = v.kind; state.style.hookScale = v.scale;
+        $('#hook').value = v.kind; $('#hookScale').value = v.scale;
+        persist();
+      } else if (where === 'post') onPost?.(); else onThumb?.();
+    });
+    if (where === 'export') {
+      b.querySelector('[data-k=kind]').addEventListener('change', () => { if (state.style.hook) previewHook(); });
+      b.querySelector('[data-k=try]').onclick = previewHook;
+    }
+  }
+  // لو اتغيّر من «الشكل»: نحدّث اللي في التصدير
+  for (const id of ['hook', 'hookScale']) $('#' + id).addEventListener('input', () => setHookPicker('export', state.style.hook, state.style.hookScale));
+}
+
 let subPrev = 0, hookPrev = 0;
 function previewHook() {
   if (player) { status('⏹ وقّف التشغيل الأول، وبعدين دوس «▶ جرّب الهوك» — أو شغّل الفيديو من أوله وهتشوفه في أول ثواني.'); return; }
@@ -693,7 +736,7 @@ async function doExport(kind) {
     if (kind === 'png') {
       const segs = await buildSegments(false);
       const { w, h } = ASPECTS[state.style.aspect];
-      const blob = await renderStill(w, h, segs[state.segIndex], state.style, bgMedia());
+      const blob = await renderStill(w, h, segs[state.segIndex], state.style, bgMedia(), true);
       download(blob, `${baseName()}_${state.segIndex + 1}.png`);
       setLastExport(blob, `${baseName()}_${state.segIndex + 1}.png`, 'image/png');
       status('✅ الصورة اتحفظت');
@@ -1882,6 +1925,7 @@ async function drawPost(canvas) {
   drawBackground(g, W, H, bgMode === 'color' ? { ...st, bgType: st.bgType === 'media' ? 'gradient' : st.bgType } : st, media);
   BR.drawLight(g, W, H, st, 2);
   const seg = postSeg();
+  const hp = hookVal('post'); if (hp.kind) drawHookStill(g, W, H, hp.kind, hp.scale); // تحت الكلام
   drawOverlay(g, W, H, seg, st);
   const notes = [];
   if (!seg) notes.push('ضيف آيات أو دعاء الأول.');
@@ -3308,7 +3352,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale'];
 
 function applyStyleToInputs() {
   const st = state.style;
@@ -6244,7 +6288,8 @@ function thumbOpts() {
 function drawThumbInto(c, sizeKey) {
   const { w, h } = THUMB_SIZES[sizeKey];
   c.width = w; c.height = h;
-  drawThumb(c.getContext('2d'), w, h, thumbOpts());
+  const hp = hookVal('thumb');
+  drawThumb(c.getContext('2d'), w, h, { ...thumbOpts(), under: hp.kind ? (g, W2, H2) => drawHookStill(g, W2, H2, hp.kind, hp.scale) : null });
 }
 const renderThumb = () => drawThumbInto($('#th-canvas'), $('#th-size').value);
 
@@ -8349,6 +8394,7 @@ async function init() {
   setupCompetitors();
   setupCtrl();
   setupThumbs();
+  setupHookPickers(() => { if ($('#dlg-post').open) drawPost($('#post-canvas')).catch(showError); }, () => { if ($('#dlg-thumb').open) renderThumb(); });
   setupReel();
   setupPlanner();
   setupStats();
