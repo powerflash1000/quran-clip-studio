@@ -499,11 +499,16 @@ function drawFrame(seg, analyser, t = null, idle = false) {
   if (analyser && state.style.waveform) drawWave(ctx, W, H, analyser, state.style.accent);
   // 🐜 هوك أول الفيديو: وقت التشغيل، أو لما تدوس «▶ جرّب الهوك»
   const ht = hookPrev ? (performance.now() - hookPrev) / 1000 : player && t != null ? t : null;
-  if (ht != null && !st.loop) drawHook(ctx, W, H, st, ht);
+  if (ht != null && (hookPrev || !st.loop)) drawHook(ctx, W, H, hookPrev ? state.style : st, ht);
 }
 let subPrev = 0, hookPrev = 0;
 function previewHook() {
-  if (player || !state.style.hook) return;
+  if (player) { status('⏹ وقّف التشغيل الأول، وبعدين دوس «▶ جرّب الهوك» — أو شغّل الفيديو من أوله وهتشوفه في أول ثواني.'); return; }
+  if (!state.style.hook) { state.style.hook = 'ants'; $('#hook').value = 'ants'; persist(); }
+  canvas.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  status(state.style.loop
+    ? `🐜 بيعرض «${HOOKS[state.style.hook]}» في المعاينة — ⚠️ بس «🔁 مقطع بيلف (Loop)» شغال، فالهوك مش هيطلع في الفيديو المتصدّر لحد ما تقفله.`
+    : `🐜 بيعرض «${HOOKS[state.style.hook]}» في المعاينة (${hookSecs(state.style)} ث). في الفيديو بيظهر في أول ثواني لوحده وبيختفي.`);
   hookPrev = performance.now();
   const step = () => {
     if (!hookPrev) return;
@@ -3422,7 +3427,9 @@ function setupStyle() {
   };
   ['handlePos', 'logoPos'].forEach(id => $('#' + id).addEventListener('input', brandUi));
   $('#sub-preview').onclick = previewSubCard;
-  $('#hook-preview').onclick = () => { if (!state.style.hook) { status('اختار هوك الأول من القايمة.'); return; } previewHook(); };
+  $('#hook-preview').onclick = previewHook;
+  // اختيار هوك من القايمة بيعرضه على طول
+  $('#hook').addEventListener('change', () => { if (state.style.hook) setTimeout(previewHook, 50); });
   $('#mask-png').onclick = async () => {
     if (!state.style.mask) { status('اختار شكل الماسك الأول.'); return; }
     const [w, h] = state.style.aspect === '16:9' ? [1920, 1080] : state.style.aspect === '1:1' ? [1080, 1080] : state.style.aspect === '4:5' ? [1080, 1350] : [1080, 1920];

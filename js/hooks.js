@@ -36,7 +36,10 @@ function legs(g, s, ph, pairs, len, col, lw) {
     }
   });
 }
-function shadowOn(g, s) { g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = s * 0.1; g.shadowOffsetX = s * 0.06; g.shadowOffsetY = s * 0.08; }
+// على الخلفيات الغامقة الحشرة السودا بتختفي: بنحط هالة فاتحة خفيفة وراها (زي لمعة إزاز الشاشة)
+let LIGHT_HALO = false;
+function halo(g, s) { if (!LIGHT_HALO) return; g.save(); const r = g.createRadialGradient(0, 0, 0, 0, 0, s * 0.75); r.addColorStop(0, 'rgba(255,255,255,.38)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.beginPath(); g.arc(0, 0, s * 0.75, 0, Math.PI * 2); g.fill(); g.restore(); }
+function shadowOn(g, s) { halo(g, s); g.shadowColor = LIGHT_HALO ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.45)'; g.shadowBlur = s * 0.1; g.shadowOffsetX = s * 0.06; g.shadowOffsetY = s * 0.08; }
 function shadowOff(g) { g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetX = g.shadowOffsetY = 0; }
 
 function ant(g, x, y, a, s, ph) {
@@ -211,6 +214,19 @@ function walk(W, H, t, k, from, to, speed) {
   const y = from[1] + (to[1] - from[1]) * p + wob(p * 6, k + 3) * H * 0.02;
   return [x, y, p];
 }
+let lumMemo = { t: 0, v: false };
+function darkBehind(g, W, H) {
+  const now = typeof performance !== 'undefined' ? performance.now() : 0;
+  if (now - lumMemo.t < 500) return lumMemo.v;
+  let v = false;
+  try {
+    const d = g.getImageData(Math.round(W * 0.35), Math.round(H * 0.45), Math.max(1, Math.round(W * 0.5)), Math.max(1, Math.round(H * 0.4))).data;
+    let sum = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97) { sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n++; }
+    v = sum / n < 70;
+  } catch { v = false; }
+  lumMemo = { t: now, v };
+  return v;
+}
 export function hookSecs(style) { return Math.max(1, Math.min(8, Number(style?.hookSecs) || 3)); }
 
 export function drawHook(g, W, H, style, t) {
@@ -222,19 +238,21 @@ export function drawHook(g, W, H, style, t) {
   const keep = kind === 'burn' || kind === 'crack';
   const alpha = keep ? 1 - ease(clamp((t - secs + 0.35) / 0.35)) : 1 - ease(clamp((t - secs + 0.5) / 0.5));
   g.save(); g.globalAlpha = alpha;
+  // الخلفية غامقة؟ (بناخد عينة صغيرة من نص الشاشة)
+  LIGHT_HALO = darkBehind(g, W, H);
   const crawl = (fn, n, size, speed) => {
     for (let i = 0; i < n; i++) {
-      const from = [W * (1.08 - i * 0.12), H * (0.95 - i * 0.05)], to = [W * (0.5 + (i - 1) * 0.08), H * (0.5 + i * 0.04)];
+      const from = [W * (1.02 - i * 0.1), H * (0.82 - i * 0.04)], to = [W * (0.5 + (i - 1) * 0.08), H * (0.5 + i * 0.04)];
       const tt = Math.max(0, t - i * 0.35), d = 0.02;
       const [x, y] = walk(W, H, tt, i * 2.3, from, to, speed), [x2, y2] = walk(W, H, tt + d, i * 2.3, from, to, speed);
       const a = Math.atan2(y2 - y, x2 - x), moving = Math.hypot(x2 - x, y2 - y) > 0.3;
       fn(x, y, a, size, moving ? tt * 22 : 0);
     }
   };
-  if (kind === 'ants') crawl((x, y, a, s, ph) => ant(g, x, y, a, s, ph), 3, u * 0.06, 0.3);
-  else if (kind === 'ant1') crawl((x, y, a, s, ph) => ant(g, x, y, a, s, ph), 1, u * 0.065, 0.33);
-  else if (kind === 'bee') crawl((x, y, a, s, ph) => bee(g, x, y, a, s, ph || t * 22, ph === 0 || Math.sin(t * 3) > 0.6), 1, u * 0.11, 0.26);
-  else if (kind === 'ladybug') crawl((x, y, a, s, ph) => ladybug(g, x, y, a, s, ph), 1, u * 0.075, 0.25);
+  if (kind === 'ants') crawl((x, y, a, s, ph) => ant(g, x, y, a, s, ph), 3, u * 0.075, 0.42);
+  else if (kind === 'ant1') crawl((x, y, a, s, ph) => ant(g, x, y, a, s, ph), 1, u * 0.085, 0.42);
+  else if (kind === 'bee') crawl((x, y, a, s, ph) => bee(g, x, y, a, s, ph || t * 22, ph === 0 || Math.sin(t * 3) > 0.6), 1, u * 0.13, 0.38);
+  else if (kind === 'ladybug') crawl((x, y, a, s, ph) => ladybug(g, x, y, a, s, ph), 1, u * 0.09, 0.38);
   else if (kind === 'spider') { const p = ease(clamp(t / (secs * 0.7))); spider(g, W * 0.62, H * (0.02 + 0.36 * p) + Math.sin(t * 2) * u * 0.006, u * 0.09, t * 6); }
   else if (kind === 'hair') hair(g, W, H, t, u);
   else if (kind === 'drops') drops(g, W, H, t, u);
