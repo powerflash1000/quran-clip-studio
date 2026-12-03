@@ -481,7 +481,9 @@ function drawFrame(seg, analyser, t = null, idle = false) {
   BR.drawLight(ctx, W, H, st, t ?? 2);
   // 🐜 هوك أول الفيديو (تحت الكلام — عمره ما يغطي الآية): وقت التشغيل، أو لما تدوس «▶ جرّب الهوك»
   const ht = hookPrev ? (performance.now() - hookPrev) / 1000 : player && t != null ? t : null;
-  if (ht != null && (hookPrev || !st.loop)) drawHook(ctx, W, H, hookPrev ? state.style : st, ht);
+  const hookTop = seg?.kind === 'bumper'; // المقدمة بتغطي الشاشة: الهوك فوقها
+  const doHook = () => { if (ht != null && (hookPrev || !st.loop)) drawHook(ctx, W, H, hookPrev ? state.style : st, ht); };
+  if (!hookTop) doHook();
   if (idle) {
     const key = `${ovCache.ver}|${W}x${H}|${state.segIndex}`;
     if (ovCache.key !== key || !ovCache.canvas) {
@@ -496,6 +498,7 @@ function drawFrame(seg, analyser, t = null, idle = false) {
     ovCache.ver++; // أي رسم عادي (تعديل/تشغيل) بيلغي المحفوظ
     drawOverlay(ctx, W, H, seg, st);
   }
+  if (hookTop) doHook();
   // 🔔 كارت الاشتراك: أثناء التشغيل في وقته، أو لما تدوس «شوف الكارت»
   const sa = subPrev ? (performance.now() - subPrev) / 1000 : player && t != null ? BR.subCardAge(st, player.duration, t) : null;
   if (sa != null && sa <= BR.SUB_SECS) drawSubCard2(sa);
@@ -780,6 +783,8 @@ async function doExport(kind) {
       renderLong();
       if (project.qualityNote) setTimeout(() => status(project.qualityNote, null, true), 1500);
       status(`✅ الفيديو جاهز (${fmtDur(d)})${project.usedFast ? ' — تصدير سريع ⚡' : ''}`);
+      if (project.style.hook && !project.usedFast) setTimeout(() => status('⚠️ الفيديو اتصدّر بالطريقة البطيئة (ffmpeg) لأن المتصفح مش بيدعم التصدير السريع — والهوك مش بيطلع فيها. صدّر من Chrome أو Edge على الكمبيوتر.', null, true), 1800);
+      else if (project.style.hook && project.style.loop) setTimeout(() => status('⚠️ الهوك ماطلعش لأن «🔁 مقطع بيلف (Loop)» شغال — اقفله وصدّر تاني.', null, true), 1800);
     } else if (kind === 'filmora') {
       status('تجهيز حزمة Filmora…', null);
       const zip = await exportFilmoraPackage(project);

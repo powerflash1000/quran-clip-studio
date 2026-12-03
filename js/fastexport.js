@@ -218,8 +218,11 @@ export async function fastExportVideo(project, cfg, onProgress, onStage) {
       ctx.globalAlpha = 1;
     }
     if (style.light) { if (style.loop) drawLightLoop(ctx, W, H, style, t, D); else drawLight(ctx, W, H, style, t); }
-    if (style.hook && !style.loop) drawHook(ctx, W, H, style, t); // تحت الكلام
+    // 🐜 الهوك تحت الكلام — إلا وقت المقدمة (بتغطي الشاشة كلها ومفيهاش آيات) فبيبقى فوقها
+    const hookTop = fr?.seg.kind === 'bumper';
+    if (style.hook && !style.loop && !hookTop) drawHook(ctx, W, H, style, t);
     ctx.drawImage(ov, 0, 0);
+    if (style.hook && !style.loop && hookTop) drawHook(ctx, W, H, style, t);
     const sa = style.subCard ? subCardAge(style, timeline.duration, t) : null;
     if (sa != null) drawSubCard(ctx, W, H, style, sa, textFont(style));
     if (waveform) drawWaveAt(ctx, W, H, timeline, t, style.accent);
