@@ -313,28 +313,35 @@ export function drawBumper(ctx, W, H, seg, style, textFontName) {
 export const SUB_CARD = { '': 'من غير', start: 'في الأول', end: 'في الآخر', both: 'في الأول وفي الآخر' };
 export const SUB_POS = { center: 'في النص', top: 'فوق', bottom: 'تحت' };
 export const SUB_SECS = 3.4;
+// 📤 كارت «شارك» بييجي ورا كارت الاشتراك على طول (بيتقفل لو shareCard === false)
+export const SHARE_SECS = 3.2;
+export const hasShare = style => style?.shareCard !== false;
+export const subTotal = style => SUB_SECS + (hasShare(style) ? SHARE_SECS : 0);
 // بدايات ظهور الكارت (بالثواني) حسب مدة الفيديو والمقدمة/الخاتمة
 export function subCardStarts(style, duration) {
   if (!style?.subCard || !(duration > 0)) return [];
   const bs = Math.max(1.5, Math.min(5, Number(style.bumperSecs) || 2.5));
   const intro = style.bumper === 'intro' || style.bumper === 'both' ? bs : 0;
   const outro = style.bumper === 'outro' || style.bumper === 'both' ? bs : 0;
-  const first = intro + 1, last = duration - outro - SUB_SECS - 0.6;
+  const T = subTotal(style);
+  const first = intro + 1, last = duration - outro - T - 0.6;
   const out = [];
   if (style.subCard === 'start' || style.subCard === 'both') out.push(first);
-  if ((style.subCard === 'end' || style.subCard === 'both') && last > (out[0] ?? -9) + SUB_SECS + 0.5) out.push(last);
+  if ((style.subCard === 'end' || style.subCard === 'both') && last > (out[0] ?? -9) + T + 0.5) out.push(last);
   if (!out.length && last >= 0) out.push(Math.max(0, Math.min(first, last)));
-  return out.filter(x => x >= 0 && x + SUB_SECS <= duration + 0.01);
+  return out.filter(x => x >= 0 && x + T <= duration + 0.01);
 }
 // الكارت ظاهر في الوقت t؟ (بيرجّع عمره جوه الظهور، أو null)
 export function subCardAge(style, duration, t) {
   if (t == null) return null;
-  for (const s of subCardStarts(style, duration)) if (t >= s && t < s + SUB_SECS) return t - s;
+  const T = subTotal(style);
+  for (const s of subCardStarts(style, duration)) if (t >= s && t < s + T) return t - s;
   return null;
 }
 const easeBack = x => { x = Math.min(1, Math.max(0, x)); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 export function drawSubCard(ctx, W, H, style, age, textFontName = 'sans-serif') {
-  if (age == null || age < 0 || age > SUB_SECS) return;
+  if (age == null || age < 0) return;
+  if (age > SUB_SECS) { if (hasShare(style)) drawShareCard(ctx, W, H, style, age - SUB_SECS, textFontName); return; }
   const u = Math.min(W, H) / 1080;
   const cw = Math.min(W * 0.66, 700 * u), ch = cw * 0.92;
   const cy = H * ({ top: 0.3, bottom: 0.66 }[style.subCardPos] || 0.47), cx = W / 2;
@@ -413,6 +420,118 @@ export function drawSubCard(ctx, W, H, style, age, textFontName = 'sans-serif') 
     const m = easeOut((age - 0.45) / 0.8), back = age > 1.75 ? easeOut((age - 1.75) / 0.6) : 0;
     const hx = tx + (1 - m) * cw * 0.45 + back * 40 * u, hy = ty + (1 - m) * ch * 0.5 + back * 50 * u;
     const hs = (age >= 1.3 && age < 1.6 ? 0.86 : 1) * 96 * u;
+    ctx.font = `${Math.round(hs)}px sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.direction = 'ltr';
+    ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 10 * u;
+    ctx.fillText('👆', hx - hs * 0.3, hy - hs * 0.05);
+  }
+  ctx.restore();
+}
+
+// ===== 📤 كارت «شارك»: نفس روح كارت الاشتراك — لوجو القناة الدهبي، كلمة «شارك» كبيرة بدهبي، وإيد بتدوس =====
+function shareIcon(ctx, x, y, r, col, lw) {
+  // ٣ نقط متوصلة (رمز المشاركة)
+  const pts = [[x + r * 0.55, y - r * 0.6], [x - r * 0.55, y], [x + r * 0.55, y + r * 0.6]];
+  ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(...pts[0]); ctx.lineTo(...pts[1]); ctx.lineTo(...pts[2]); ctx.stroke();
+  ctx.fillStyle = col; for (const [px, py] of pts) { ctx.beginPath(); ctx.arc(px, py, r * 0.26, 0, Math.PI * 2); ctx.fill(); }
+}
+function goldGrad(ctx, x0, y0, x1, y1) {
+  const g = ctx.createLinearGradient(x0, y0, x1, y1);
+  g.addColorStop(0, '#fff1b8'); g.addColorStop(0.35, '#f2c85b'); g.addColorStop(0.65, '#c8932a'); g.addColorStop(1, '#f7dc8a');
+  return g;
+}
+export function drawShareCard(ctx, W, H, style, age, textFontName = 'sans-serif') {
+  if (age == null || age < 0 || age > SHARE_SECS) return;
+  const u = Math.min(W, H) / 1080;
+  const cw = Math.min(W * 0.66, 700 * u), ch = cw * 0.92;
+  const cy = H * ({ top: 0.3, bottom: 0.66 }[style.subCardPos] || 0.47);
+  // بيقلب من كارت الاشتراك (دوران خفيف + تكبير)، وبيخرج بنعومة
+  const inA = easeBack(age / 0.5), outA = Math.min(1, Math.max(0, (SHARE_SECS - age) / 0.45));
+  const scale = (0.7 + 0.3 * inA) * (0.85 + 0.15 * outA);
+  const pressT = 1.25, clicked = age >= pressT + 0.15;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, age / 0.2) * outA;
+  ctx.translate(W / 2, cy); ctx.scale(scale, scale); ctx.rotate((1 - Math.min(1, age / 0.5)) * -0.08);
+  // الكارت: أبيض بحافة دهبي
+  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 40 * u; ctx.shadowOffsetY = 12 * u;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.roundRect(-cw / 2, -ch / 2, cw, ch, 46 * u); ctx.fill();
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.lineWidth = 5 * u; ctx.strokeStyle = goldGrad(ctx, -cw / 2, -ch / 2, cw / 2, ch / 2);
+  ctx.beginPath(); ctx.roundRect(-cw / 2 + 10 * u, -ch / 2 + 10 * u, cw - 20 * u, ch - 20 * u, 38 * u); ctx.stroke();
+  // اللوجو (الدهبي بتاع القناة) في دايرة + هالة دهبي بتلمع
+  const r = ch * 0.19, ly = -ch / 2 + ch * 0.08 + r;
+  const glow = 0.5 + 0.5 * Math.sin(age * 4);
+  ctx.save(); ctx.shadowColor = `rgba(242,200,91,${0.55 + 0.35 * glow})`; ctx.shadowBlur = (26 + 18 * glow) * u;
+  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(0, ly, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  const logo = logoImage(style.logoData);
+  ctx.save(); ctx.beginPath(); ctx.arc(0, ly, r, 0, Math.PI * 2); ctx.clip();
+  if (logo) {
+    const k = Math.max(2 * r / logo.naturalWidth, 2 * r / logo.naturalHeight);
+    ctx.fillStyle = '#111'; ctx.fillRect(-r, ly - r, 2 * r, 2 * r);
+    ctx.drawImage(logo, -logo.naturalWidth * k / 2, ly - logo.naturalHeight * k / 2, logo.naturalWidth * k, logo.naturalHeight * k);
+  } else {
+    ctx.fillStyle = '#1d2b3a'; ctx.fillRect(-r, ly - r, 2 * r, 2 * r);
+    shareIcon(ctx, 0, ly, r * 0.6, '#f2c85b', 7 * u);
+  }
+  ctx.restore();
+  ctx.lineWidth = 6 * u; ctx.strokeStyle = goldGrad(ctx, -r, ly - r, r, ly + r);
+  ctx.beginPath(); ctx.arc(0, ly, r, 0, Math.PI * 2); ctx.stroke();
+  // «شارك» بدهبي كبير + لمعة بتعدّي عليها
+  const wy = ly + r + ch * 0.16;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
+  const fs = Math.round(118 * u);
+  ctx.font = `800 ${fs}px ${textFontName}, sans-serif`;
+  const word = 'شارك', ww = ctx.measureText(word).width;
+  ctx.lineWidth = 7 * u; ctx.strokeStyle = '#7a5410'; ctx.lineJoin = 'round'; ctx.strokeText(word, 0, wy);
+  ctx.fillStyle = goldGrad(ctx, 0, wy - fs / 2, 0, wy + fs / 2); ctx.fillText(word, 0, wy);
+  const sweep = ((age - 0.4) / 0.9);
+  if (sweep > 0 && sweep < 1) {
+    ctx.save(); ctx.globalCompositeOperation = 'source-atop';
+    const sx = ww / 2 - sweep * (ww + 120 * u) + 60 * u;
+    const lg = ctx.createLinearGradient(sx - 50 * u, 0, sx + 50 * u, 0);
+    lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,.9)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = lg; ctx.fillText(word, 0, wy); ctx.restore();
+  }
+  // سطر صغير
+  ctx.font = `600 ${Math.round(31 * u)}px ${textFontName}, sans-serif`;
+  ctx.fillStyle = '#6b5a35';
+  ctx.fillText(style.shareText || 'شاركها… لعلها تكون صدقة جارية لك 🤍', 0, wy + fs * 0.62);
+  // الزرار الدهبي
+  const bw = cw * 0.6, bh = 86 * u, by = ch / 2 - ch * 0.07 - bh;
+  const press = age >= pressT && age < pressT + 0.3 ? 0.93 : 1;
+  ctx.save(); ctx.translate(0, by + bh / 2); ctx.scale(press, press);
+  ctx.fillStyle = clicked ? '#2f7d4f' : goldGrad(ctx, -bw / 2, -bh / 2, bw / 2, bh / 2);
+  ctx.beginPath(); ctx.roundRect(-bw / 2, -bh / 2, bw, bh, bh / 2); ctx.fill();
+  ctx.font = `800 ${Math.round(40 * u)}px ${textFontName}, sans-serif`; ctx.direction = 'rtl';
+  const label = clicked ? 'تمت المشاركة' : 'مشاركة', tw = ctx.measureText(label).width;
+  ctx.fillStyle = clicked ? '#fff' : '#3d2a06';
+  ctx.fillText(label, -24 * u, 2 * u);
+  if (clicked) { ctx.font = `${Math.round(34 * u)}px sans-serif`; ctx.direction = 'ltr'; ctx.fillText('✓', tw / 2 + 10 * u, 2 * u); }
+  else shareIcon(ctx, tw / 2 + 16 * u, 0, 17 * u, '#3d2a06', 4 * u);
+  ctx.restore();
+  // دايرة الضغطة + طيارات ورق طالعة (المشاركة راحت)
+  if (age >= pressT + 0.1 && age < pressT + 0.7) {
+    const k = (age - pressT - 0.1) / 0.6;
+    ctx.strokeStyle = `rgba(200,147,42,${0.7 * (1 - k)})`; ctx.lineWidth = 8 * u;
+    ctx.beginPath(); ctx.roundRect(-bw / 2 - k * 30 * u, by - k * 30 * u, bw + k * 60 * u, bh + k * 60 * u, bh / 2 + k * 30 * u); ctx.stroke();
+  }
+  if (clicked && age < pressT + 1.4) {
+    const k = easeOut((age - pressT - 0.15) / 1.2);
+    ctx.font = `${Math.round(46 * u)}px sans-serif`; ctx.direction = 'ltr';
+    for (const [dx, dy, d] of [[-1, -1, 0], [1, -1.2, 0.1], [0.2, -1.5, 0.2]]) {
+      const kk = Math.max(0, k - d);
+      ctx.globalAlpha = Math.min(1, age / 0.2) * outA * (1 - kk);
+      ctx.fillText('🕊️', dx * kk * cw * 0.45, by - kk * ch * 0.45 * -dy * 0.7);
+    }
+    ctx.globalAlpha = Math.min(1, age / 0.2) * outA;
+  }
+  // الإيد
+  if (age >= 0.4 && age < SHARE_SECS - 0.3) {
+    const tx = bw * 0.18, ty = by + bh * 0.7;
+    const m = easeOut((age - 0.4) / 0.75), back = age > pressT + 0.45 ? easeOut((age - pressT - 0.45) / 0.6) : 0;
+    const hx = tx + (1 - m) * cw * 0.45 + back * 40 * u, hy = ty + (1 - m) * ch * 0.5 + back * 50 * u;
+    const hs = (age >= pressT && age < pressT + 0.3 ? 0.86 : 1) * 96 * u;
     ctx.font = `${Math.round(hs)}px sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.direction = 'ltr';
     ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 10 * u;
     ctx.fillText('👆', hx - hs * 0.3, hy - hs * 0.05);

@@ -501,7 +501,7 @@ function drawFrame(seg, analyser, t = null, idle = false) {
   if (hookTop) doHook();
   // 🔔 كارت الاشتراك: أثناء التشغيل في وقته، أو لما تدوس «شوف الكارت»
   const sa = subPrev ? (performance.now() - subPrev) / 1000 : player && t != null ? BR.subCardAge(st, player.duration, t) : null;
-  if (sa != null && sa <= BR.SUB_SECS) drawSubCard2(sa);
+  if (sa != null && sa <= BR.subTotal(state.style)) drawSubCard2(sa);
   if (analyser && state.style.waveform) drawWave(ctx, W, H, analyser, state.style.accent);
 }
 // 🐜 اختيار الهوك وحجمه جوه التصدير (الفيديو) والبوست والصورة المصغّرة
@@ -571,7 +571,7 @@ function previewSubCard() {
   subPrev = performance.now();
   const step = () => {
     if (!subPrev) return;
-    if ((performance.now() - subPrev) / 1000 > BR.SUB_SECS) { subPrev = 0; drawFrame(previewSegs[state.segIndex]); return; }
+    if ((performance.now() - subPrev) / 1000 > BR.subTotal(state.style)) { subPrev = 0; drawFrame(previewSegs[state.segIndex]); return; }
     drawFrame(previewSegs[state.segIndex], null, null, true);
     requestAnimationFrame(step);
   };
@@ -3357,7 +3357,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale'];
 
 function applyStyleToInputs() {
   const st = state.style;
