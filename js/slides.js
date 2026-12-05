@@ -1018,55 +1018,6 @@ const darkenHex = (h, k) => { const [r, g, b] = hexRgb(h); return `rgb(${[r, g, 
 
 // ===== طبقة النص (شفافة، بتتحط فوق الخلفية) =====
 // seg: { kind: 'ayah'|'basmala'|'hadith'|'title', text, sub, label, footer, gradeLabel }
-// ===== 🎗️ الشريط =====
-export const BANNERS = {
-  '': { name: 'من غير شريط' },
-  cream: { name: 'كريمي (زي الورق القديم)', fill: '#f2e7cf', lum: 0.9 },
-  paper: { name: 'ورق بحواف مقطوعة', fill: '#efe2c4', lum: 0.88, torn: true },
-  white: { name: 'أبيض ناعم', fill: '#faf8f3', lum: 0.97 },
-  dark: { name: 'غامق شفاف + خطوط دهبي', fill: 'rgba(8,12,18,0.78)', lum: 0.1, gold: true },
-  navy: { name: 'كحلي + برواز دهبي', fill: '#0f1d33', lum: 0.12, gold: true, frame: true },
-  smoke: { name: 'أسود شفاف (خفيف)', fill: 'rgba(0,0,0,0.5)', lum: 0.2 },
-};
-export const BANNER_POS = { center: 'في النص', upper: 'فوق النص شوية', lower: 'تحت النص شوية' };
-function bannerRect(R, style) {
-  const portrait = R.h > R.w;
-  const h = R.h * Math.max(0.12, Math.min(0.5, (Number(style.bannerSize) || (portrait ? 24 : 34)) / 100));
-  const cy = R.y + R.h * ({ upper: 0.36, lower: 0.6 }[style.bannerPos] || 0.48);
-  return { x: R.x, y: cy - h / 2, w: R.w, h };
-}
-function drawBanner(ctx, R, b, style, unit) {
-  const B = BANNERS[style.banner];
-  ctx.save();
-  const path = new Path2D();
-  if (B.torn) {
-    // حواف مقطوعة ثابتة (نفس الشكل كل فريم)
-    let s = 7; const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-    const n = 48, amp = 10 * unit;
-    path.moveTo(b.x, b.y + r() * amp);
-    for (let i = 1; i <= n; i++) path.lineTo(b.x + b.w * i / n, b.y + r() * amp);
-    for (let i = n; i >= 0; i--) path.lineTo(b.x + b.w * i / n, b.y + b.h - r() * amp);
-    path.closePath();
-  } else path.rect(b.x, b.y, b.w, b.h);
-  // ظل ناعم فوق وتحت (الشريط شكله طالع من الخلفية)
-  ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 28 * unit; ctx.shadowOffsetY = 6 * unit;
-  ctx.fillStyle = B.fill; ctx.fill(path);
-  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-  if (B.lum > 0.5) { // ملمس ورق خفيف + إضاءة من النص
-    const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
-    g.addColorStop(0, 'rgba(120,90,50,0.10)'); g.addColorStop(0.5, 'rgba(255,255,255,0.10)'); g.addColorStop(1, 'rgba(120,90,50,0.12)');
-    ctx.fillStyle = g; ctx.fill(path);
-  }
-  if (B.gold) {
-    const acc = style.accent || '#d4af37';
-    ctx.strokeStyle = acc; ctx.lineWidth = Math.max(1.5, 2.5 * unit);
-    const m = B.frame ? 14 * unit : 0;
-    if (B.frame) ctx.strokeRect(b.x + m, b.y + m, b.w - 2 * m, b.h - 2 * m);
-    else { for (const y of [b.y + 6 * unit, b.y + b.h - 6 * unit]) { ctx.beginPath(); ctx.moveTo(b.x + b.w * 0.08, y); ctx.lineTo(b.x + b.w * 0.92, y); ctx.stroke(); } }
-  }
-  ctx.restore();
-}
-
 export function drawOverlay(ctx, W, H, seg, style) {
   ctx.save();
   const TF = textFont(style);
@@ -1103,21 +1054,8 @@ export function drawOverlay(ctx, W, H, seg, style) {
     bottom = Math.min(bottom, R.y + R.h * (SAFE_UI.y1 - 0.03)); footerY = bottom + 30 * unit;
   }
   // 📐 مكان الكلام: مساحة معيّنة (تلقائي = أهدى مساحة في الخلفية)
-  let zone = currentZone(style, Math.round(R.w), Math.round(R.h));
+  const zone = currentZone(style, Math.round(R.w), Math.round(R.h));
   let ink = null;
-  // 🎗️ شريط للكتابة: الكلام دايمًا على شريط ثابت، والخلفية تتحرك براحتها حواليه
-  const band = BANNERS[style.banner] ? bannerRect(R, style) : null;
-  if (band) {
-    drawBanner(ctx, R, band, style, unit);
-    const sx = safeUIOn(style, W, H) && !framed;
-    zone = { x0: sx ? SAFE_UI.x0 : 0.04, x1: sx ? SAFE_UI.x1 : 0.96, y0: (band.y - R.y) / R.h, y1: (band.y + band.h - R.y) / R.h, lum: BANNERS[style.banner].lum };
-    // لون الكلام: لو لونك قريب من لون الشريط بنقلبه (غامق على الفاتح، فاتح على الغامق)
-    if (!style.handwrite && Math.abs(luma(style.textColor) - zone.lum) < 0.35) {
-      ink = zone.lum > 0.5
-        ? { text: '#2b211a', sub: '#4d4036', accent: darken(style.accent, 0.45), shadow: 'rgba(255,255,255,0.35)' }
-        : { text: '#ffffff', sub: '#e9e4da', accent: luma(style.accent) < 0.4 ? '#f4d58d' : style.accent, shadow: 'rgba(0,0,0,0.55)' };
-    } else if (!style.handwrite) ink = zone.lum > 0.5 ? { text: style.textColor, sub: luma(style.subColor) > 0.6 ? '#4d4036' : style.subColor, accent: luma(style.accent) > 0.7 ? darken(style.accent, 0.45) : style.accent, shadow: 'rgba(255,255,255,0.3)' } : null;
-  }
   if (zone) {
     const m = 26 * unit;
     const zx0 = R.x + zone.x0 * R.w + m, zx1 = R.x + zone.x1 * R.w - m;
@@ -1129,7 +1067,7 @@ export function drawOverlay(ctx, W, H, seg, style) {
     bottom = zy1 - (style.showFooter && seg.footer ? fs * 1.7 : 0);
     if (bottom - top < H * 0.12) { const c = (top + bottom) / 2; top = c - H * 0.06; bottom = c + H * 0.06; }
     // لون الكلام حسب إضاءة المساحة (بعد التعتيم)
-    if (style.textInk === 'auto' && zone.lum != null && !band) {
+    if (style.textInk === 'auto' && zone.lum != null) {
       const lum = zone.lum * (1 - (style.dim || 0));
       ink = lum > 0.58
         ? { text: '#2b211a', sub: '#4d4036', accent: darken(style.accent, 0.45), shadow: 'rgba(255,255,255,0.35)' }

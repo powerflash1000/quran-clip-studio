@@ -4,7 +4,7 @@ import { COLLECTIONS, collection, getHadith, searchHadith, searchHadithAll, find
 import { openMic, micMeter, micError, SILENT_PEAK, silentMsg } from './audio.js';
 import { loadAudio, decode, buildTimeline, startRecording, trimSilence, bufferToWavBlob, sliceBuffer, enhanceVoice, ENHANCE_PRESETS, REC_FX } from './audio.js';
 import { autoMarks } from './automark.js';
-import { ASPECTS, TEXT_FONT, TEXT_FONTS, TEXT_FX, TEXT_ANIM, WORD_STYLES, ensureFonts, drawBackground, drawOverlay, drawWave, textFont, WHEEL_THEMES, MOTION_LAYER, BANNERS, BANNER_POS } from './slides.js';
+import { ASPECTS, TEXT_FONT, TEXT_FONTS, TEXT_FX, TEXT_ANIM, WORD_STYLES, ensureFonts, drawBackground, drawOverlay, drawWave, textFont, WHEEL_THEMES, MOTION_LAYER } from './slides.js';
 import * as MO from './motion.js';
 import * as SR from './screenrec.js';
 import { exportAudio, exportVideo, exportFilmoraPackage, renderStill, makeSrt, download } from './exporter.js';
@@ -3363,7 +3363,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'banner', 'bannerPos', 'bannerSize'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale'];
 
 function applyStyleToInputs() {
   const st = state.style;
@@ -3375,7 +3375,6 @@ function applyStyleToInputs() {
   $('#quality').value = st.quality || '1080';
   // 🖼️ علامة «لوحة للتلفزيون» في النشر بتمشي مع الشكل اللي اتحمّل (كانت بتفضل متعلّمة في الخفا)
   if ($('#pub-tvart')) $('#pub-tvart').checked = tvOn(st);
-  document.querySelectorAll('.when-banner').forEach(e => { e.hidden = !st.banner; });
   syncInk(st.countInk || '');
   updateBgVisibility();
   renderReciters();
@@ -3424,7 +3423,6 @@ function setupStyle() {
   $('#wordStyle').innerHTML = opts(WORD_STYLES);
   $('#textAnim').innerHTML = opts(TEXT_ANIM);
   $('#textZone').innerHTML = opts(ZONES); $('#textInk').innerHTML = opts(INKS);
-  $('#banner').innerHTML = Object.entries(BANNERS).map(([k, b]) => `<option value="${k}">${b.name}</option>`).join(''); $('#bannerPos').innerHTML = opts(BANNER_POS);
   $('#handFont').innerHTML = opts(HD.HAND_FONTS); $('#pen').innerHTML = opts(HD.PENS); $('#inkColor').innerHTML = opts(HD.INK_COLORS); $('#paper').innerHTML = opts(HD.PAPERS);
   $('#paper-new').onclick = () => { state.style.paperSeed = (state.style.paperSeed || 7) + 1; persist(); refreshPreview(); };
   $('#countSound').innerHTML = $('#ct-sound').innerHTML = Object.entries(ZS.REP_SOUNDS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
@@ -3452,7 +3450,6 @@ function setupStyle() {
       const v = el.type === 'checkbox' ? el.checked : el.type === 'range' || el.type === 'number' ? Number(el.value) : el.value;
       state.style[k] = v;
       if (k === 'bgType') updateBgVisibility();
-      if (k === 'banner') document.querySelectorAll('.when-banner').forEach(e => { e.hidden = !v; });
       if (k === 'textZone' && v === 'auto' && !state.style.textInk) { state.style.textInk = 'auto'; $('#textInk').value = 'auto'; }
       if (k === 'bgSwitch') { $('#bgEvery-wrap').hidden = v === 'ayah'; $('#bgEvery-lbl').textContent = v === 'custom' ? 'المدة الافتراضية (ث)' : 'كل (ث)'; }
       if (['bgSwitch', 'bgEvery'].includes(k)) renderBgList();
