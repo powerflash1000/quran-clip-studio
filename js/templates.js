@@ -123,7 +123,8 @@ export function lastStyle() {
   if (Object.values(user).some(t => t?.handle === OLD_HANDLE)) {
     save('templates', Object.fromEntries(Object.entries(user).map(([k, t]) => [k, fixHandle(t)])));
   }
-  return { ...DEFAULT_STYLE, ...fixHandle(st) };
+  // 🎗️ الشريط اتشال (٢٠٢٦-١٢-٠٥): أي «شريط» متسجّل في شكل قديم بيتقفل، حتى لو المتصفح لسه شايل نسخة قديمة من الرسم
+  return { ...DEFAULT_STYLE, ...fixHandle(st), banner: '' };
 }
 
 export function rememberStyle(style) {

@@ -4249,7 +4249,7 @@ function setupTemplates() {
     const tpl = T.listTemplates()[$('#templates').value];
     if (!tpl) return;
     const keepMedia = state.mediaList.length > 0 && state.style.bgType === 'media';
-    state.style = { ...T.DEFAULT_STYLE, ...tpl, ...keepBgTiming(tpl), keyGlow: tpl.keyGlow ?? state.style.keyGlow ?? '', script: state.style.script || 'uthmani', bgType: keepMedia ? 'media' : tpl.bgType === 'media' && !state.media ? 'gradient' : tpl.bgType };
+    state.style = { ...T.DEFAULT_STYLE, ...tpl, ...keepBgTiming(tpl), keyGlow: tpl.keyGlow ?? state.style.keyGlow ?? '', script: state.style.script || 'uthmani', bgType: keepMedia ? 'media' : tpl.bgType === 'media' && !state.media ? 'gradient' : tpl.bgType, banner: '' };
     applyStyleToInputs();
     persist();
     refreshPreview();
@@ -5073,7 +5073,7 @@ async function openProject(proj) {
       if (proj.app !== 'quran-clip-studio' || !Array.isArray(proj.blocks)) throw new Error('ده مش ملف مشروع من البرنامج');
       stop();
       state.blocks = proj.blocks;
-      state.style = { ...T.DEFAULT_STYLE, ...proj.style, bgType: state.mediaList.length && state.style.bgType === 'media' ? 'media' : proj.style?.bgType === 'media' && !state.media ? 'gradient' : proj.style?.bgType };
+      state.style = { ...T.DEFAULT_STYLE, ...proj.style, bgType: state.mediaList.length && state.style.bgType === 'media' ? 'media' : proj.style?.bgType === 'media' && !state.media ? 'gradient' : proj.style?.bgType, banner: '' };
       if (proj.series) { Object.assign(state.series, proj.series); save('series', state.series); }
       hadithAudio.clear();
       for (const [id, au] of Object.entries(proj.audios || {})) {
@@ -5194,7 +5194,7 @@ async function runQueue() {
   const saved = { blocks: state.blocks, style: state.style, activeSeries: state.activeSeries };
   if (tplName) {
     const tpl = T.listTemplates()[tplName];
-    state.style = { ...T.DEFAULT_STYLE, ...tpl, ...keepBgTiming(tpl), keyGlow: tpl.keyGlow ?? state.style.keyGlow ?? '', script: state.style.script || 'uthmani', bgType: tpl.bgType === 'media' && !state.media ? 'gradient' : tpl.bgType };
+    state.style = { ...T.DEFAULT_STYLE, ...tpl, ...keepBgTiming(tpl), keyGlow: tpl.keyGlow ?? state.style.keyGlow ?? '', script: state.style.script || 'uthmani', bgType: tpl.bgType === 'media' && !state.media ? 'gradient' : tpl.bgType, banner: '' };
   }
   queue.running = true;
   queue.stopAfter = false;
