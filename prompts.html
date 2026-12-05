@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>معمل البرومبتات — استوديو مقاطع القرآن</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎨</text></svg>">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261205c">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261205d">
   <style>
     body { margin: 0; }
     .pl { max-width: 1180px; margin: 0 auto; padding: 14px 16px 60px; }
@@ -52,6 +52,7 @@
           <div class="grp presets"><h3>⚡ ابدأ من نوع جاهز <small>(من النماذج اللي بعتها)</small></h3><div class="chips" id="presets"></div>
             <div class="row"><button class="btn" id="surprise" type="button">🎲 مشهد من اختياري</button><button class="btn ghost" id="clear" type="button">🧹 فضّي الاختيارات</button></div>
           </div>
+          <div class="grp presets"><h3>🎗️ خلفيات للشريط <small>(حركة فوق وتحت — والكلام على «🎗️ شريط للكتابة» في البرنامج)</small></h3><div class="chips" id="strips"></div></div>
           <div id="groups"></div>
         </div>
         <div class="out">
@@ -138,8 +139,8 @@
   </div>
 
   <script type="module">
-    import { GROUPS, PRESETS, ASPECTS, CHANGES, compose, surprise, remixInstruction } from './js/promptlab.js?v=20261205c';
-    import { remixFromImage } from './js/llm.js?v=20261205c';
+    import { GROUPS, PRESETS, ASPECTS, CHANGES, STRIP_BGS, compose, surprise, remixInstruction } from './js/promptlab.js?v=20261205d';
+    import { remixFromImage } from './js/llm.js?v=20261205d';
     const $ = s => document.querySelector(s);
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const KEY = 'qcs:promptLab';
@@ -152,6 +153,15 @@
     $('#presets').innerHTML = PRESETS.map((p, i) => `<button class="chip" type="button" data-p="${i}">${esc(p[0])}</button>`).join('');
     $('#presets').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; sel = structuredClone(PRESETS[+b.dataset.p][1]); render(); };
     $('#surprise').onclick = () => { sel = surprise(); render(); };
+    // 🎗️ خلفيات للشريط: برومبت جاهز (صورة أول فريم + فيديو Veo)
+    $('#strips').innerHTML = STRIP_BGS.map((x, i) => `<button class="chip" type="button" data-s="${i}">${esc(x[0])}</button>`).join('');
+    $('#strips').onclick = e => {
+      const b = e.target.closest('[data-s]'); if (!b) return;
+      const [, img, vid] = STRIP_BGS[+b.dataset.s];
+      $('#img').value = img; $('#vid').value = vid;
+      document.querySelectorAll('#strips .chip').forEach(c => c.classList.toggle('on', c === b));
+      $('#img').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
     $('#clear').onclick = () => { sel = { shot: 'wide', palette: 'teal' }; render(); };
 
     // القوايم
@@ -241,7 +251,7 @@
     render();
   </script>
   <script type="module">
-    import { BL_KINDS, BL_SUBJECTS, BL_LIGHT, BL_FX, BL_CAMERA, BL_ASPECT, BL_QUALITY, BL_MATERIAL, BL_CREATURE, BL_LIBRARY, blenderPrompt, ayahPng } from './js/blenderlab.js?v=20261205c';
+    import { BL_KINDS, BL_SUBJECTS, BL_LIGHT, BL_FX, BL_CAMERA, BL_ASPECT, BL_QUALITY, BL_MATERIAL, BL_CREATURE, BL_LIBRARY, blenderPrompt, ayahPng } from './js/blenderlab.js?v=20261205d';
     const $ = s => document.querySelector(s);
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const KEY = 'qcs:blenderLab';

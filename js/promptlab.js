@@ -208,3 +208,39 @@ ${[...ch, extra && `- ${extra}`].filter(Boolean).map(x => x.startsWith('- ') ? x
 Keep it simple and serene. No people, no text, no letters, no logos.
 After the image, also give me one short video prompt (8 seconds, very slow camera move, subtle motion only) for animating it.`;
 }
+
+// 🎗️ خلفيات للشريط: الحركة فوق وتحت، والنص بيتغطّى بشريط الكتابة اللي في البرنامج («🎗️ شريط للكتابة»)
+// [الاسم، برومبت الصورة (أول فريم)، برومبت الفيديو (Veo / Flow)]
+const STRIP_END = 'Keep most of the motion in the upper and lower thirds of the frame; the middle third will be covered by a text banner. Vertical 9:16, 8 seconds, slow and seamless so it can loop. No people, no text, no letters, no logos.';
+export const STRIP_BGS = [
+  ['🖋️ حبر أسود في مية على ورق قديم',
+    'Old aged parchment paper texture filling the frame, warm cream and brown tones, burnt edges, a few drops of black ink just touching the paper. Cinematic, high detail, vertical 9:16. No people, no text, no letters, no logos.',
+    `Black ink blooming and swirling slowly in water over old cream parchment, soft billowing tendrils spreading from the top and bottom edges, macro cinematic, gentle slow motion. ${STRIP_END}`],
+  ['🟡 حبر دهبي في مية',
+    'Deep dark navy background with the first drops of liquid gold ink, elegant and luxurious, vertical 9:16. No people, no text, no letters, no logos.',
+    `Liquid gold and amber ink blooming and curling slowly in dark water, shimmering metallic particles, luxurious slow motion macro. ${STRIP_END}`],
+  ['🎨 ألوان مائية هادية بتنتشر',
+    'Soft white watercolor paper texture with faint pastel washes at the edges, vertical 9:16. No people, no text, no letters, no logos.',
+    `Soft pastel watercolor pigments (dusty rose, sage green, pale blue) blooming and bleeding slowly into wet paper from the top and bottom edges, gentle and dreamy. ${STRIP_END}`],
+  ['🌫️ سحب بتعدّي (فجر/غروب)',
+    'A vast sky at sunrise with soft pink and gold clouds, calm and serene, vertical 9:16. No people, no text, no letters, no logos.',
+    `Time-lapse of soft clouds drifting slowly across a sunrise sky, warm gold light glowing through the clouds, peaceful and majestic. ${STRIP_END}`],
+  ['🐟 سمك كوي في بركة من فوق',
+    'Top-down view of a calm koi pond with dark green water, a few orange and white koi fish, floating lotus leaves, soft ripples, vertical 9:16. No people, no text, no letters, no logos.',
+    `Top-down view of orange and white koi fish swimming slowly in a dark green pond, gentle ripples spreading, lotus leaves drifting, calm and meditative. ${STRIP_END}`],
+  ['🪔 دخان بخور',
+    'A dark background with a small brass incense burner at the bottom of the frame, warm low light, vertical 9:16. No people, no text, no letters, no logos.',
+    `Soft white incense smoke rising and curling slowly from a brass burner at the bottom, swirling gracefully toward the top, warm rim light, dark background. ${STRIP_END}`],
+  ['🍂 ورق شجر وورد بيقع',
+    'Old wooden table texture in warm light with a few dried flowers and autumn leaves at the edges, vertical 9:16. No people, no text, no letters, no logos.',
+    `Autumn leaves and small dried flower petals falling slowly and drifting across the top and bottom of the frame over warm wood, soft sunlight, gentle breeze. ${STRIP_END}`],
+  ['🌊 موج من فوق (درون)',
+    'Aerial top-down view of turquoise sea meeting a white sand beach, foam lines, vertical 9:16. No people, no text, no letters, no logos.',
+    `Aerial top-down drone shot of gentle turquoise waves rolling onto white sand, foam patterns spreading and receding slowly, calm and hypnotic. ${STRIP_END}`],
+  ['🏜️ رمل بيتطاير في الصحرا',
+    'Golden desert dunes at sunset with fine ripples in the sand, vertical 9:16. No people, no text, no letters, no logos.',
+    `Fine golden sand blowing gently off the crests of desert dunes at sunset, soft wind ripples, warm light, slow motion. ${STRIP_END}`],
+  ['✨ ليل ونجوم بتلف (مع شريط غامق)',
+    'A deep blue night sky full of stars above a dark desert horizon, vertical 9:16. No people, no text, no letters, no logos.',
+    `Slow rotating star trails across a deep blue night sky, a faint Milky Way, occasional soft shooting star, very calm. ${STRIP_END}`],
+];

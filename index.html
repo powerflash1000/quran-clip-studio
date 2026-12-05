@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Scheherazade+New:wght@400;700&family=Noto+Nastaliq+Urdu&family=Lateef&family=Mirza:wght@400;700&family=Cairo:wght@400;700&family=El+Messiri:wght@400;700&family=Lalezar&family=Reem+Kufi:wght@400;700&family=Tajawal:wght@400;700&display=swap">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261205c">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261205d">
 </head>
 <body>
   <header class="topbar">
@@ -339,6 +339,9 @@
           <label>🎬 حركة دخول النص <select id="textAnim"></select></label>
           <label>📐 مكان الكلام <select id="textZone"></select></label>
           <label>🎨 لون الكلام <select id="textInk"></select></label>
+          <label>🎗️ شريط للكتابة <select id="banner"></select></label>
+          <label class="when-banner">مكان الشريط <select id="bannerPos"></select></label>
+          <label class="when-banner">عرض الشريط <input type="range" id="bannerSize" min="14" max="45" step="1"></label>
           <label class="check span2"><input type="checkbox" id="hideText"> 🙈 من غير كتابة خالص في الفيديو كله (الخلفية والصوت بس — العلامة واللوجو بيفضلوا)</label>
           <div class="key-box span2 hand-box">
             <label class="check"><input type="checkbox" id="handwrite"> ✍️ <b>كتابة بخط اليد</b> — الآية بتتكتب قدامك بالقلم مع التلاوة</label>
@@ -736,7 +739,7 @@
   </nav>
 
   <footer class="foot">
-    <div class="muted" id="app-version">الإصدار 20261205c</div>
+    <div class="muted" id="app-version">الإصدار 20261205d</div>
     نص المصحف: مجمع الملك فهد (QuranEnc) · التلاوات: EveryAyah.com و Islamic Network · الأحاديث: hadith-api ·
     الخط: KFGQPC Uthmanic Script HAFS · توقيت الكلمات: quran-align (Collin Fair, CC BY 4.0)
   </footer>
@@ -1948,6 +1951,6 @@
     </li>
   </template>
 
-  <script type="module" src="js/main.js?v=20261205c"></script>
+  <script type="module" src="js/main.js?v=20261205d"></script>
 </body>
 </html>

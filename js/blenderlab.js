@@ -25,6 +25,10 @@ export const BL_SUBJECTS = [
   ['ramadan_table', '🌙 سفرة رمضان', 'a low table with a small lantern, a bowl of dates, a glass of water and a clay jug, warm light, dark background, Ramadan atmosphere'],
   ['minaret_stars', '✨ مئذنة والنجوم بتلف', 'a tall minaret silhouette against a deep blue night sky with slowly rotating star trails'],
   ['cabin_snow', '🏡 كوخ في التلج', 'a small wooden cabin with glowing warm windows in a snowy pine forest at night, smoke rising from the chimney, gentle snowfall'],
+  ['clouds', '🌫️ سحب بتعدّي (للشريط)', 'a vast sunrise sky with soft volumetric clouds drifting slowly, warm gold light glowing through them; keep the middle third calmer because a text banner will cover it'],
+  ['koi', '🐟 سمك كوي في بركة (للشريط)', 'a top-down view of a dark green koi pond with orange and white koi fish swimming slowly in loops, floating lotus leaves and gentle ripples; fish mostly in the upper and lower thirds because a text banner covers the middle'],
+  ['incense', '🪔 دخان بخور (للشريط)', 'a small brass incense burner at the bottom of the frame with soft white smoke (volumetric) rising and curling slowly to the top, dark background with warm rim light'],
+  ['leaves', '🍂 ورق شجر بيقع (للشريط)', 'autumn leaves and small petals falling slowly over warm old wood, mostly across the upper and lower thirds'],
   ['lighthouse', '🗼 منارة في العاصفة', 'an old lighthouse on rocks at night, its beam sweeping slowly through rain and mist, dark rolling sea'],
 ];
 export const BL_LIGHT = [
@@ -173,6 +177,11 @@ export const BL_LIBRARY = [
   ['🌙 سفرة رمضان (ريل)', { kind: 'loop', subject: 'ramadan_table', light: 'night', fx: ['dust'], camera: 'orbit', aspect: '9:16', secs: 10 }],
   ['🏡 كوخ في التلج (ريل)', { kind: 'loop', subject: 'cabin_snow', light: 'night', fx: ['snow'], camera: 'push', aspect: '9:16', secs: 12 }],
   ['🗼 منارة في العاصفة (ريل)', { kind: 'loop', subject: 'lighthouse', light: 'night', fx: ['rain', 'fog'], camera: 'static', aspect: '9:16', secs: 10 }],
+  ['🎗️ سحب للشريط (ريل)', { kind: 'loop', subject: 'clouds', light: 'gold', fx: [], camera: 'static', aspect: '9:16', secs: 12 }],
+  ['🎗️ سمك كوي للشريط (ريل)', { kind: 'loop', subject: 'koi', light: 'moon', fx: [], camera: 'static', aspect: '9:16', secs: 12 }],
+  ['🎗️ دخان بخور للشريط (ريل)', { kind: 'loop', subject: 'incense', light: 'night', fx: ['dust'], camera: 'static', aspect: '9:16', secs: 10 }],
+  ['🎗️ ورق شجر للشريط (ريل)', { kind: 'loop', subject: 'leaves', light: 'gold', fx: [], camera: 'static', aspect: '9:16', secs: 10 }],
+  ['🎗️ نجوم للشريط (ريل)', { kind: 'loop', subject: 'minaret_stars', light: 'blue', fx: ['stars'], camera: 'static', aspect: '9:16', secs: 12 }],
   ['📺 لوحة تلفزيون: مسجد بليل 4K', { kind: 'loop', subject: 'mosque_fog', light: 'night', fx: ['fog', 'stars'], camera: 'static', aspect: '4K 16:9', secs: 20, quality: 'cycles' }],
   ['📺 لوحة تلفزيون: ممر أقواس 4K', { kind: 'loop', subject: 'arches', light: 'gold', fx: ['dust'], camera: 'push', aspect: '4K 16:9', secs: 20, quality: 'cycles' }],
   ['📺 لوحة تلفزيون: مئذنة ونجوم 4K', { kind: 'loop', subject: 'minaret_stars', light: 'blue', fx: ['stars'], camera: 'static', aspect: '4K 16:9', secs: 20, quality: 'cycles' }],
