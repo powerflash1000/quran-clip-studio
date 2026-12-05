@@ -17,15 +17,10 @@ const FIXED = {
 };
 
 const cache = new WeakMap();
-// el = الصورة/الفيديو، بيرجّع { x0, y0, x1, y1, lum } أو null
-export function analyzeZone(el, W, H) {
-  if (!el || typeof document === 'undefined') return null;
-  const iw = el.naturalWidth || el.videoWidth || el.width, ih = el.naturalHeight || el.videoHeight || el.height;
+// زحمة وإضاءة كل مربع لصورة واحدة (أو فريم واحد من فيديو)
+function gridOf(el, gw, gh) {
+  const iw = el.naturalWidth || el.videoWidth || el.displayWidth || el.width, ih = el.naturalHeight || el.videoHeight || el.displayHeight || el.height;
   if (!iw || !ih) return null;
-  const key = `${W}x${H}`;
-  let m = cache.get(el);
-  if (m?.has(key)) return m.get(key);
-  const gw = 27, gh = Math.max(12, Math.round(gw * H / W));
   const c = document.createElement('canvas'); c.width = gw * 4; c.height = gh * 4;
   const g = c.getContext('2d', { willReadFrequently: true });
   const k = Math.max(c.width / iw, c.height / ih);
@@ -33,14 +28,12 @@ export function analyzeZone(el, W, H) {
   let px;
   try { px = g.getImageData(0, 0, c.width, c.height).data; } catch { return null; } // صورة من موقع تاني من غير إذن
   const PW = c.width, PH = c.height;
-  const lumAt = (x, y) => { const i = (y * PW + x) * 4; return 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; };
   const colAt = (x, y) => { const i = (y * PW + x) * 4; return [px[i], px[i + 1], px[i + 2]]; };
-  // زحمة كل بكسل صغير = فرق اللون مع اللي جنبه واللي تحته
   const busyPx = new Float32Array(PW * PH), lumPx = new Float32Array(PW * PH);
   for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
     const a = colAt(x, y), r = colAt(Math.min(PW - 1, x + 1), y), d = colAt(x, Math.min(PH - 1, y + 1));
     busyPx[y * PW + x] = (Math.abs(a[0] - r[0]) + Math.abs(a[1] - r[1]) + Math.abs(a[2] - r[2]) + Math.abs(a[0] - d[0]) + Math.abs(a[1] - d[1]) + Math.abs(a[2] - d[2])) / 6;
-    lumPx[y * PW + x] = lumAt(x, y);
+    lumPx[y * PW + x] = 0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2];
   }
   // لكل مربع: أعلى زحمة جواه (عشان فرع رفيع ما يضيعش في المتوسط) + متوسط الإضاءة
   const busy = new Float32Array(gw * gh), lum = new Float32Array(gw * gh);
@@ -50,6 +43,10 @@ export function analyzeZone(el, W, H) {
     busy[cy * gw + cx] = mx * 0.6 + (sum / 16) * 0.4;
     lum[cy * gw + cx] = ls / 16;
   }
+  return { busy, lum };
+}
+// أهدى مستطيل كبير في الشبكة (busy = أعلى زحمة في كل مربع على كل الفريمات)
+function pickZone(busy, lum, gw, gh, W, H) {
   // هامش حوالين أي حاجة مزحومة (مربع واحد) عشان الكلام ما يلزقش في الوردة
   const dil = new Float32Array(gw * gh);
   for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
@@ -63,7 +60,6 @@ export function analyzeZone(el, W, H) {
   // «هادي» = أقل من حد بيتظبط حسب الصورة نفسها (الصور اللي فيها حبيبات/ملمس الحد بيعلى)
   const sorted = Array.from(dil).sort((a, b) => a - b);
   const T = Math.max(9, Math.min(28, sorted[Math.floor(sorted.length * 0.3)] * 1.8));
-  // مجموع تراكمي للزحمة عشان نحسب أي مستطيل بسرعة
   const I = new Float32Array((gw + 1) * (gh + 1)), L = new Float32Array((gw + 1) * (gh + 1));
   for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
     const bad = dil[y * gw + x] > T ? 1 : 0;
@@ -87,16 +83,87 @@ export function analyzeZone(el, W, H) {
       if (!best || score > best.score) best = { x0, y0, x1, y1, score };
     }
   }
-  let out = null;
-  if (best) {
-    const n = (best.x1 - best.x0) * (best.y1 - best.y0);
-    out = { x0: best.x0 / gw, y0: best.y0 / gh, x1: best.x1 / gw, y1: best.y1 / gh, lum: rs(L, best.x0, best.y0, best.x1, best.y1) / n / 255, auto: true };
+  if (!best) return null;
+  const n = (best.x1 - best.x0) * (best.y1 - best.y0);
+  return { x0: best.x0 / gw, y0: best.y0 / gh, x1: best.x1 / gw, y1: best.y1 / gh, lum: rs(L, best.x0, best.y0, best.x1, best.y1) / n / 255, auto: true };
+}
+const gridSize = (W, H) => { const gw = 27; return [gw, Math.max(12, Math.round(gw * H / W))]; };
+const aspectKey = (W, H) => (W / H).toFixed(3); // النتيجة كنِسَب: نفس الشكل في المعاينة (أي مقاس) والتصدير
+const isVideo = el => typeof HTMLVideoElement !== 'undefined' && el instanceof HTMLVideoElement;
+
+// 🎞️ الفيديو: الكلام لازم يقعد في مكان هادي طول الفيديو، مش في فريم واحد بالصدفة (كانت المعاينة بتحسب من الفريم اللي ظاهر،
+// والتصدير من فريم تاني → الكلام بيطلع في مكان تاني). فبنحلّل كذا فريم على طول الفيديو ونقعد في اللي هادي فيهم كلهم.
+const videoZones = new WeakMap(), pending = new WeakMap();
+export const ZONE_EVENTS = { onReady: null };
+export function prepareVideoZone(video, W, H) {
+  if (!isVideo(video) || typeof document === 'undefined') return Promise.resolve(null);
+  const key = aspectKey(W, H);
+  const got = videoZones.get(video);
+  if (got?.has(key)) return Promise.resolve(got.get(key));
+  const pkey = `${key}`;
+  let pm = pending.get(video); if (!pm) { pm = new Map(); pending.set(video, pm); }
+  if (pm.has(pkey)) return pm.get(pkey);
+  const job = (async () => {
+    const src = video.currentSrc || video.src;
+    if (!src) return null;
+    // نسخة مخفية من الفيديو عشان مانلخبطش التشغيل
+    const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.crossOrigin = video.crossOrigin; v.src = src;
+    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; setTimeout(res, 8000); });
+    const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+    const [gw, gh] = gridSize(W, H);
+    let busy = null, lum = null, n = 0;
+    const lums = [];
+    const fr = dur ? [0.03, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 0.98] : [0];
+    // الأدق: نفك الفريمات بـ Mediabunny (زي التصدير بالظبط)؛ لو مانفعش نعمل seek للفيديو
+    let mb = null;
+    if (dur) { try { const { videoFrames } = await import('./vframes.js'); mb = await videoFrames(src, fr.map(f => f * dur)); } catch { mb = null; } }
+    for (const f of fr) {
+      let img = v;
+      if (mb) img = await mb.next().catch(() => null) || v;
+      else if (dur) { v.currentTime = f * dur; await new Promise(res => { v.onseeked = res; setTimeout(res, 3000); }); }
+      const gr = gridOf(img, gw, gh); if (!gr) continue;
+      lums.push(gr.lum);
+      if (!busy) { busy = gr.busy; lum = Float32Array.from(gr.lum); } else for (let i = 0; i < busy.length; i++) { busy[i] = Math.max(busy[i], gr.busy[i]); lum[i] += gr.lum[i]; }
+      n++;
+    }
+    mb?.close(); v.removeAttribute('src'); v.load();
+    if (!busy) return null;
+    for (let i = 0; i < lum.length; i++) lum[i] /= n;
+    // الحركة = زحمة: دخان/حبر/سحاب ناعم مالوش حواف بس بيتحرك — أي مربع إضاءته بتتغيّر بين الفريمات مش مكان للكلام
+    if (lums.length > 1) for (let i = 0; i < busy.length; i++) {
+      let dev = 0; for (const l of lums) dev = Math.max(dev, Math.abs(l[i] - lum[i]));
+      busy[i] = Math.max(busy[i], dev * 1.5);
+    }
+    const out = pickZone(busy, lum, gw, gh, W, H);
+    let m = videoZones.get(video); if (!m) { m = new Map(); videoZones.set(video, m); }
+    m.set(key, out);
+    ZONE_EVENTS.onReady?.(video);
+    return out;
+  })().catch(() => null).finally(() => pm.delete(pkey));
+  pm.set(pkey, job);
+  return job;
+}
+
+// el = الصورة/الفيديو، بيرجّع { x0, y0, x1, y1, lum } أو null
+export function analyzeZone(el, W, H) {
+  if (!el || typeof document === 'undefined') return null;
+  if (isVideo(el)) {
+    const m = videoZones.get(el), key = aspectKey(W, H);
+    if (m?.has(key)) return m.get(key);
+    prepareVideoZone(el, W, H); // بيتحسب في الخلفية، والمعاينة بتتحدّث لما يخلص
   }
+  const key = `${W}x${H}`;
+  let m = cache.get(el);
+  if (m?.has(key)) return m.get(key);
+  const [gw, gh] = gridSize(W, H);
+  const gr = gridOf(el, gw, gh);
+  if (!gr) return null;
+  const out = pickZone(gr.busy, gr.lum, gw, gh, W, H);
+  // الفيديو: ده مؤقت (من الفريم الحالي) لحد ما تحليل الفريمات يخلص — videoZones فوق بيكسب لما يجهز
   if (!m) { m = new Map(); cache.set(el, m); }
   m.set(key, out);
   return out;
 }
-
 // متوسط إضاءة الخلفية مكان الكلام (نص الشاشة) — 0 غامق … 1 فاتح، أو null لو مش معروف. بيتحسب مرة لكل صورة/فيديو
 const lumCache = new WeakMap();
 export function textBgLum(el) {

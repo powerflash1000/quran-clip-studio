@@ -40,7 +40,7 @@ import { parseRefs, embedFor, surahInText, fbIdFrom, fbEmbedSrc } from './automa
 import * as PL from './planner.js';
 import * as ST from './stats.js';
 import { youtubeChapters } from './chapters.js';
-import { ZONES, INKS } from './zone.js';
+import { ZONES, INKS, ZONE_EVENTS } from './zone.js';
 import { FRAMES, KEN_BURNS, PATTERNS } from './frame.js';
 import { MASKS, MASK_BGS, MASK_EDGES, maskPng } from './masks.js';
 import { HOOKS, drawHook, hookSecs, drawHookStill } from './hooks.js';
@@ -8407,6 +8407,7 @@ async function init() {
   setupCompetitors();
   setupCtrl();
   setupThumbs();
+  ZONE_EVENTS.onReady = () => { if (!player) refreshPreview(); }; // 📐 تحليل مكان الكلام في الفيديو خلص
   setupHookPickers(() => { if ($('#dlg-post').open) drawPost($('#post-canvas')).catch(showError); }, () => { if ($('#dlg-thumb').open) renderThumb(); });
   setupReel();
   setupPlanner();

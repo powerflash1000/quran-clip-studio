@@ -5,7 +5,7 @@ import { Muxer, ArrayBufferTarget, StreamTarget } from '../vendor/mp4-muxer/mp4-
 import { drawBackground, drawOverlay, ENTER_SECS, textFont, MOTION_LAYER } from './slides.js';
 import { drawLight, drawLightLoop, TRANS_SECS, subCardAge, drawSubCard } from './brand.js';
 import { kbAmount } from './frame.js';
-import { ZONE_SRC } from './zone.js';
+import { ZONE_SRC, prepareVideoZone } from './zone.js';
 import { overlayFrames, FPS } from './exporter.js';
 import { SAMPLE_RATE } from './audio.js';
 import { bgSchedule, pickBg, loadVideoSource, seekVideo } from './bglist.js';
@@ -100,7 +100,9 @@ export async function fastExportVideo(project, cfg, onProgress, onStage) {
   let sched = null, sources = null;
   if (dynamic) {
     sched = bgSchedule(segments, timeline.duration, list.length, style, list.map(m => m.secs));
-    sources = await Promise.all(list.map(async m => m.kind === 'video' ? { kind: 'video', el: await loadVideoSource(m.url) } : m));
+    // zoneEl: الفيديو الأصلي اللي في المعاينة — تحليل «مكان الكلام» متخزّن عليه، فالتصدير بيقعد الكلام في نفس المكان بالظبط
+    sources = await Promise.all(list.map(async m => m.kind === 'video' ? { kind: 'video', el: await loadVideoSource(m.url), zoneEl: m.el } : m));
+    for (const m of sources) if (m.kind === 'video' && !m.zoneEl) m.zoneEl = m.el;
   }
   const fade = dynamic && style.bgFade !== false ? 0.6 : 0;
   // فيديوهات الخلفية: بنحسب مسبقًا كل الإطارات المطلوبة من كل فيديو بالترتيب، ونفكها بـ Mediabunny.
@@ -122,13 +124,20 @@ export async function fastExportVideo(project, cfg, onProgress, onStage) {
     if (m.frames) {
       const fr = await m.frames.next();
       drawBackground(c, W, H, style, fr ? { kind: 'video', el: fr } : null, clock);
-      if (m.el) ZONE_SRC.el = m.el; // 📐 مكان الكلام يتحسب من الفيديو نفسه (ثابت)، مش من كل فريم
+      ZONE_SRC.el = m.zoneEl || m.el; // 📐 مكان الكلام يتحسب من الفيديو نفسه (كذا فريم)، مش من كل فريم
       return;
     }
     if (m.kind === 'video') await seekVideo(m.el, local);
     drawBackground(c, W, H, style, m, clock);
+    if (m.zoneEl) ZONE_SRC.el = m.zoneEl;
   };
 
+  // 📐 مكان الكلام التلقائي: نفس التحليل اللي في المعاينة (كذا فريم على طول الفيديو) — ولازم يكون جاهز قبل أول كارت
+  if (style.textZone === 'auto') {
+    const vids = (sources || []).filter(m => m.kind === 'video' && m.zoneEl);
+    if (vids.length) { onStage?.('تحليل مكان الكلام في الفيديو…'); for (const m of vids) await prepareVideoZone(m.zoneEl, W, H); }
+    const first = sources?.[0]?.zoneEl || list[0]?.el; if (first) ZONE_SRC.el = first;
+  }
   const frames = overlayFrames(segments, timeline.duration);
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({

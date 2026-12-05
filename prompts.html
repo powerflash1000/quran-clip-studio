@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>معمل البرومبتات — استوديو مقاطع القرآن</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎨</text></svg>">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261205b">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261205c">
   <style>
     body { margin: 0; }
     .pl { max-width: 1180px; margin: 0 auto; padding: 14px 16px 60px; }
@@ -138,8 +138,8 @@
   </div>
 
   <script type="module">
-    import { GROUPS, PRESETS, ASPECTS, CHANGES, compose, surprise, remixInstruction } from './js/promptlab.js?v=20261205b';
-    import { remixFromImage } from './js/llm.js?v=20261205b';
+    import { GROUPS, PRESETS, ASPECTS, CHANGES, compose, surprise, remixInstruction } from './js/promptlab.js?v=20261205c';
+    import { remixFromImage } from './js/llm.js?v=20261205c';
     const $ = s => document.querySelector(s);
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const KEY = 'qcs:promptLab';
@@ -241,7 +241,7 @@
     render();
   </script>
   <script type="module">
-    import { BL_KINDS, BL_SUBJECTS, BL_LIGHT, BL_FX, BL_CAMERA, BL_ASPECT, BL_QUALITY, BL_MATERIAL, BL_CREATURE, BL_LIBRARY, blenderPrompt, ayahPng } from './js/blenderlab.js?v=20261205b';
+    import { BL_KINDS, BL_SUBJECTS, BL_LIGHT, BL_FX, BL_CAMERA, BL_ASPECT, BL_QUALITY, BL_MATERIAL, BL_CREATURE, BL_LIBRARY, blenderPrompt, ayahPng } from './js/blenderlab.js?v=20261205c';
     const $ = s => document.querySelector(s);
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const KEY = 'qcs:blenderLab';
