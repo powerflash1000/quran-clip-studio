@@ -43,6 +43,10 @@ export const getPublishSettings = () => {
 };
 export const setPublishSettings = s => save('publish', { ...getPublishSettings(), ...s, v: 2 });
 
+// التلاتة دول ثابتين مع بعض في كل وصف — حتى وصف «لوحة للتلفزيون» (طلب المستخدم ٢٠٢٦-١١-١٩)
+const FIXED_TAGS = ['#دولة_التلاوة', '#دوله_التلاوه', '#الله_يهدينا'];
+const userTags = ps => String(ps.extraHashtags || '').split(/[\s,،]+/).filter(Boolean).map(h => (h.startsWith('#') ? h : '#' + h));
+
 // أسماء مشهورة لبعض المقاطع
 const FAMOUS = [
   { s: 2, from: 255, to: 255, name: 'آية الكرسي' },
@@ -244,7 +248,6 @@ export async function generate(blocks, style, translationOf, series = null) {
 
   // ===== هاشتاجات قليلة ومرتبطة =====
   // التلاتة دول ثابتين مع بعض في كل وصف (طلب المستخدم ٢٠٢٦-١١-١٩) — مكتوبين بالظبط كده: دولة/التلاوة بتاء مربوطة، ودوله/التلاوه بهاء
-  const FIXED_TAGS = ['#دولة_التلاوة', '#دوله_التلاوه', '#الله_يهدينا'];
   const base = [];
   if (quran.length) {
     base.push('#قرآن_كريم', ...FIXED_TAGS);
@@ -297,7 +300,8 @@ const FRAME_AR = { gold: 'برواز دهبي', thin: 'برواز دهبي رف�
 const durEn = m => (m >= 60 ? `${m / 60 === 1 ? '1 Hour' : `${+(m / 60).toFixed(1)} Hours`}` : `${m} Minutes`);
 const durAr = m => ({ 30: 'نص ساعة', 60: 'ساعة', 120: 'ساعتين', 180: '٣ ساعات' }[m] || `${N(m)} دقيقة`);
 function tvArt(blocks, style) {
-  const links = linksBlock(getPublishSettings());
+  const ps = getPublishSettings(), links = linksBlock(ps);
+  const mine = [...FIXED_TAGS, ...userTags(ps)];
   const quran = blocks.filter(b => b.type === 'quran');
   const zikr = blocks.filter(b => b.type !== 'quran' && b.text);
   const mins = Number(style.tvMins) || 120, silent = !!style.tvSilent;
@@ -344,14 +348,18 @@ ${durEn(mins)} • ${hd} • 16:9`;
 ${links ? `
 ${links}
 ` : ''}
-${[...(p.extra || []), ...hs.slice(0, 4)].join(' ')}`
+${ps.signature ? `${ps.signature}
+
+` : ''}${[...new Set([...(p.extra || []), ...mine, ...hs.slice(0, 4)])].join(' ')}`
       : `${descAr}
 
 ${descEn}
 ${links ? `
 ${links}
 ` : ''}
-${hs.slice(0, 3).join(' ')}`;
+${ps.signature ? `${ps.signature}
+
+` : ''}${[...new Set([...mine, ...hs.slice(0, 3)])].join(' ')}`;
     const res = { caption: clip(caption, p.captionMax) };
     if (p.title) res.title = id === 'shorts' ? clip(`${ar} | Islamic TV Art ✨ #shorts`, 100) : title;
     if (p.tags) { let t = ''; for (const w of [...new Set(tags)]) { const n = t ? `${t}, ${w}` : w; if (n.length > p.tagsMax) break; t = n; } res.tags = t; }

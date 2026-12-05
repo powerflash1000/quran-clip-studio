@@ -3286,6 +3286,8 @@ const PAINT_PRESET = {
 // نفس اللوحة بس الصور اللي رفعتها جوه البرواز
 const PAINT_MEDIA = { bgType: 'media', dim: 0.15, textColor: '#ffffff', subColor: '#e9e4da', accent: '#f4d58d', textInk: 'auto' };
 
+// وصف «لوحة للتلفزيون» بيشتغل بس لو العلامة متعلّمة والفيديو لسه فعلًا لوحة (برواز أو Loop)
+const tvOn = st => !!st.tvPublish && !!(st.frame || st.loop);
 function setupPainting() {
   $('#long-mins').onchange = renderLong;
   $('#paint-preset').onclick = () => {
@@ -3305,8 +3307,12 @@ function setupPainting() {
     if (!state.mediaList.length && confirm('تحب تختار منظر طبيعي (صورة أو فيديو) يتحط جوه البرواز؟\n\nموافق = افتح مكتبة الصور والفيديوهات المجانية\nإلغاء = خليها خلفية عاجي')) openStock('nature landscape');
   };
   $('#paint-undo').hidden = !load('stylePrePaint', null);
-  $('#pub-tvart').checked = !!state.style.tvPublish;
+  $('#pub-tvart').checked = tvOn(state.style);
   $('#pub-tvart').onchange = () => { state.style.tvPublish = $('#pub-tvart').checked; persist(); refreshPublish(true); };
+  // شلت البرواز والـ Loop = مبقاش لوحة: نشيل وصف التلفزيون
+  for (const id of ['frame', 'loop']) $('#' + id).addEventListener('input', () => {
+    if (state.style.tvPublish && !state.style.frame && !state.style.loop) { state.style.tvPublish = false; $('#pub-tvart').checked = false; persist(); refreshPublish(true); }
+  });
   $('#paint-undo').onclick = () => {
     const prev = load('stylePrePaint', null);
     if (!prev) return;
@@ -3367,6 +3373,8 @@ function applyStyleToInputs() {
     else el.value = st[k];
   }
   $('#quality').value = st.quality || '1080';
+  // 🖼️ علامة «لوحة للتلفزيون» في النشر بتمشي مع الشكل اللي اتحمّل (كانت بتفضل متعلّمة في الخفا)
+  if ($('#pub-tvart')) $('#pub-tvart').checked = tvOn(st);
   syncInk(st.countInk || '');
   updateBgVisibility();
   renderReciters();
@@ -4508,10 +4516,10 @@ function setLastExport(blob, name, type) {
 
 async function refreshPublish(force = false) {
   // تعديلاتك على الوصف بتتحفظ — إلا لو المحتوى نفسه أو نوع الوصف (عادي / لوحة) اتغيّر: ساعتها بيتكتب من جديد
-  const sig = JSON.stringify([state.blocks.map(b => [b.type, b.surah, b.from, b.to, (b.text || '').slice(0, 40)]), !!state.style.tvPublish, state.activeSeries?.index]);
+  const sig = JSON.stringify([state.blocks.map(b => [b.type, b.surah, b.from, b.to, (b.text || '').slice(0, 40)]), tvOn(state.style), state.activeSeries?.index]);
   if (pub.edited && !force && sig === pub.sig) return;
   try {
-    pub.data = await generate(state.blocks, { ...state.style, tvPublish: !!state.style.tvPublish, tvMins: Number($('#long-mins')?.value) || 120, tvSilent: !!$('#silent')?.checked, quality: $('#quality')?.value }, Q.translation, state.activeSeries);
+    pub.data = await generate(state.blocks, { ...state.style, tvPublish: tvOn(state.style), tvMins: Number($('#long-mins')?.value) || 120, tvSilent: !!$('#silent')?.checked, quality: $('#quality')?.value }, Q.translation, state.activeSeries);
     pub.edited = false; pub.sig = sig;
     renderPublish();
   } catch (e) {
@@ -4869,7 +4877,7 @@ async function seriesInfo() {
   let txt = `${name} — سلسلة من ${partsWord(n)}\nالمنصة: ${PLATFORMS[platform].name}\n\n`;
   try {
     for (let i = 0; i < n; i++) {
-      const d = (await generate([partBlock(i)], state.style, Q.translation, seriesMeta(i)))[platform];
+      const d = (await generate([partBlock(i)], { ...state.style, tvPublish: tvOn(state.style) }, Q.translation, seriesMeta(i)))[platform];
       txt += `==================== الجزء ${i + 1} ====================\n`;
       if (d.title) txt += `العنوان:\n${d.title}\n\n`;
       txt += `الوصف:\n${d.caption}\n\n`;
@@ -5227,7 +5235,7 @@ async function runQueue() {
           const blob = await exportAudio('mp3', project.timeline, p => status(`${tag}: MP3…`, p), onLoad);
           download(blob, `${name}.mp3`);
         }
-        const g = await generate(it.blocks, state.style, Q.translation, null);
+        const g = await generate(it.blocks, { ...state.style, tvPublish: tvOn(state.style) }, Q.translation, null);
         captions.push({ name, label: it.label, dur: fmtDur(d), g });
         it.done = true;
       } catch (e) {
