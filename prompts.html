@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>معمل البرومبتات — استوديو مقاطع القرآن</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎨</text></svg>">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261205a">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261205b">
   <style>
     body { margin: 0; }
     .pl { max-width: 1180px; margin: 0 auto; padding: 14px 16px 60px; }
@@ -43,6 +43,7 @@
     <div class="tabs">
       <button class="btn ghost on" data-tab="build" type="button">🧩 ابني مشهد</button>
       <button class="btn ghost" data-tab="remix" type="button">🖼️ اعمل زي صورة (بلمستك)</button>
+      <button class="btn ghost" data-tab="blender" type="button">🧊 بلندر (3D)</button>
     </div>
 
     <section id="tab-build">
@@ -105,11 +106,40 @@
         </div>
       </div>
     </section>
+    <section id="tab-blender" hidden>
+      <div class="grid">
+        <div>
+          <div class="grp presets"><h3>📚 برومبتات جاهزة <small>(دوس على واحد وعدّل لو حابب)</small></h3><div class="chips" id="bl-lib"></div></div>
+          <div id="bl-groups"></div>
+          <div class="grp">
+            <h3>📁 ملفات من جهازك <small>(لو محتاجها)</small></h3>
+            <div class="row"><label style="flex:1">مكان صورة الآية PNG <input type="text" id="bl-png" placeholder="~/Desktop/ayah.png" dir="ltr"></label></div>
+            <div class="row"><label style="flex:1">مكان اللوجو PNG (اختياري) <input type="text" id="bl-logo" placeholder="فاضي = فانوس دهبي بقلب" dir="ltr"></label></div>
+          </div>
+        </div>
+        <div class="out">
+          <div class="box">
+            <h3>🧊 البرومبت <button class="btn" data-copy="bl-out" type="button">📋 انسخ</button></h3>
+            <textarea id="bl-out" spellcheck="false" style="min-height:330px"></textarea>
+          </div>
+          <div class="box">
+            <h3>✨ صورة الآية لبلندر (PNG شفاف)</h3>
+            <div class="muted">بلندر مابيعرفش يوصّل الحروف العربي — فالآية بتتعمل هنا صورة بخط المصحف، وتحطها على الديسكتوب وتقول لبلندر يستخدمها. الصق الآية من البرنامج (نسخ حرفي، ماتكتبهاش من الذاكرة).</div>
+            <textarea id="bl-ayah" dir="rtl" style="direction:rtl;text-align:right;min-height:80px;font-family:UthmanicHafs,Amiri,serif;font-size:18px" placeholder="الصق الآية هنا"></textarea>
+            <div class="row"><select id="bl-font"><option value="UthmanicHafs">خط المصحف (عثماني)</option><option value="Amiri">أميري (نسخ)</option></select><button class="btn" id="bl-ayah-dl" type="button">⬇️ نزّل ayah.png</button><span id="bl-ayah-st" class="muted"></span></div>
+          </div>
+          <div class="box muted">
+            <b>إزاي تستخدمه:</b> افتح بلندر وشغّل الأدون ← افتح Claude ديسكتوب (بإضافة Blender) ← الصق البرومبت. هيبني المشهد ويوريك لقطة تجربة، ولما توافق يرندر الفيديو ويحطه في <span dir="ltr">Desktop/blender_renders</span>. بعدها ارفعه في البرنامج كخلفية.
+            <br>💡 «سريع (EEVEE)» للتجربة وللكمبيوتر العادي، و«Cycles» للنسخة النهائية لو كارت الشاشة قوي.
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 
   <script type="module">
-    import { GROUPS, PRESETS, ASPECTS, CHANGES, compose, surprise, remixInstruction } from './js/promptlab.js?v=20261205a';
-    import { remixFromImage } from './js/llm.js?v=20261205a';
+    import { GROUPS, PRESETS, ASPECTS, CHANGES, compose, surprise, remixInstruction } from './js/promptlab.js?v=20261205b';
+    import { remixFromImage } from './js/llm.js?v=20261205b';
     const $ = s => document.querySelector(s);
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const KEY = 'qcs:promptLab';
@@ -164,7 +194,7 @@
     // التابات
     document.querySelectorAll('.tabs [data-tab]').forEach(b => b.onclick = () => {
       document.querySelectorAll('.tabs [data-tab]').forEach(x => x.classList.toggle('on', x === b));
-      $('#tab-build').hidden = b.dataset.tab !== 'build'; $('#tab-remix').hidden = b.dataset.tab !== 'remix';
+      for (const t of ['build', 'remix', 'blender']) $('#tab-' + t).hidden = b.dataset.tab !== t;
     });
 
     // اعمل زي الصورة
@@ -207,6 +237,59 @@
         $('#an-status').innerHTML = '<span class="ok">✅ جاهز — انسخ والصق</span>';
       } catch (e) { if (my === run) $('#an-status').innerHTML = `<span class="err">${esc(e.message || e)}</span>`; }
       finally { clearInterval(tick); }
+    };
+    render();
+  </script>
+  <script type="module">
+    import { BL_KINDS, BL_SUBJECTS, BL_LIGHT, BL_FX, BL_CAMERA, BL_ASPECT, BL_QUALITY, BL_MATERIAL, BL_CREATURE, BL_LIBRARY, blenderPrompt, ayahPng } from './js/blenderlab.js?v=20261205b';
+    const $ = s => document.querySelector(s);
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const KEY = 'qcs:blenderLab';
+    let sel; try { sel = JSON.parse(localStorage.getItem(KEY)) || null; } catch { sel = null; }
+    sel ||= structuredClone(BL_LIBRARY[0][1]);
+    const SECS = [['4', '٤ ث'], ['6', '٦ ث'], ['8', '٨ ث'], ['10', '١٠ ث'], ['12', '١٢ ث'], ['15', '١٥ ث'], ['20', '٢٠ ث']];
+    // [المجموعة، الاسم، القايمة، واحد بس؟، يظهر لأنهي أنواع]
+    const G = [
+      ['kind', '🎯 عايز تعمل إيه؟', BL_KINDS, true, null],
+      ['subject', '🎬 المشهد', BL_SUBJECTS, true, ['loop', 'ayah', 'still']],
+      ['material', '🪙 خامة الحروف / البرواز', BL_MATERIAL, true, ['ayah', 'frame']],
+      ['creature', '🐜 الهوك', BL_CREATURE, true, ['hook']],
+      ['light', '💡 الإضاءة', BL_LIGHT, true, ['loop', 'ayah', 'logo', 'frame', 'still']],
+      ['fx', '🌧️ الجو', BL_FX, false, ['loop', 'ayah', 'still']],
+      ['camera', '🎥 حركة الكاميرا', BL_CAMERA, true, ['loop', 'ayah']],
+      ['aspect', '📐 المقاس', Object.keys(BL_ASPECT).map(k => [k, k]), true, null],
+      ['secs', '⏱️ المدة', SECS, true, ['loop', 'ayah', 'logo', 'hook', 'frame']],
+      ['quality', '⚙️ الرندر', BL_QUALITY, true, null],
+    ];
+    $('#bl-lib').innerHTML = BL_LIBRARY.map((x, i) => `<button class="chip" type="button" data-l="${i}">${esc(x[0])}</button>`).join('');
+    $('#bl-lib').onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; sel = { quality: 'eevee', fx: [], ...structuredClone(BL_LIBRARY[+b.dataset.l][1]) }; render(); };
+    $('#bl-groups').innerHTML = G.map(([id, name, list, single]) => `<div class="grp" data-grp="${id}"><h3>${esc(name)} <small>${single ? '' : '(أكتر من واحد)'}</small></h3><div class="chips" data-g="${id}">${list.map(i => `<button class="chip" type="button" data-k="${i[0]}">${esc(i[1])}</button>`).join('')}</div></div>`).join('');
+    $('#bl-groups').onclick = e => {
+      const b = e.target.closest('[data-k]'); if (!b) return;
+      const id = b.parentElement.dataset.g, g = G.find(x => x[0] === id), k = b.dataset.k;
+      if (g[3]) sel[id] = k; else { const a = new Set(sel[id] || []); a.has(k) ? a.delete(k) : a.add(k); sel[id] = [...a]; }
+      render();
+    };
+    for (const [id, key] of [['bl-png', 'png'], ['bl-logo', 'logoPng']]) $('#' + id).oninput = () => { sel[key] = $('#' + id).value.trim(); render(); };
+    function render() {
+      const kind = sel.kind || 'loop';
+      G.forEach(([id, , , single, kinds]) => {
+        const box = document.querySelector(`[data-grp="${id}"]`); box.hidden = !!kinds && !kinds.includes(kind);
+        const v = sel[id] ?? (id === 'quality' ? 'eevee' : id === 'secs' ? '10' : ''); const on = new Set(Array.isArray(v) ? v : [String(v)]);
+        box.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', on.has(b.dataset.k)));
+      });
+      $('#bl-png').closest('.row').hidden = kind !== 'ayah'; $('#bl-logo').closest('.row').hidden = kind !== 'logo';
+      $('#bl-png').value = sel.png || ''; $('#bl-logo').value = sel.logoPng || '';
+      $('#bl-out').value = blenderPrompt(sel);
+      try { localStorage.setItem(KEY, JSON.stringify(sel)); } catch { /* */ }
+    }
+    $('#bl-ayah-dl').onclick = async () => {
+      try {
+        const blob = await ayahPng($('#bl-ayah').value, { font: $('#bl-font').value });
+        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'ayah.png' }); a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        $('#bl-ayah-st').textContent = '✅ اتنزلت — حطها على الديسكتوب باسم ayah.png';
+      } catch (e) { $('#bl-ayah-st').textContent = '❌ ' + (e.message || e); }
     };
     render();
   </script>
