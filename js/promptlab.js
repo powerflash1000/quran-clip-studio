@@ -209,9 +209,9 @@ Keep it simple and serene. No people, no text, no letters, no logos.
 After the image, also give me one short video prompt (8 seconds, very slow camera move, subtle motion only) for animating it.`;
 }
 
-// 🎗️ خلفيات للشريط: الحركة فوق وتحت، والنص بيتغطّى بشريط الكتابة اللي في البرنامج («🎗️ شريط للكتابة»)
+// 🌊 خلفيات متحركة جاهزة (حبر، سحب، سمك، بخور…) — برومبت صورة أول فريم + برومبت فيديو Veo
 // [الاسم، برومبت الصورة (أول فريم)، برومبت الفيديو (Veo / Flow)]
-const STRIP_END = 'Keep most of the motion in the upper and lower thirds of the frame; the middle third will be covered by a text banner. Vertical 9:16, 8 seconds, slow and seamless so it can loop. No people, no text, no letters, no logos.';
+const STRIP_END = 'Keep the center of the frame a little calmer so the verse text stays readable. Vertical 9:16, 8 seconds, slow and seamless so it can loop. No people, no text, no letters, no logos.';
 export const STRIP_BGS = [
   ['🖋️ حبر أسود في مية على ورق قديم',
     'Old aged parchment paper texture filling the frame, warm cream and brown tones, burnt edges, a few drops of black ink just touching the paper. Cinematic, high detail, vertical 9:16. No people, no text, no letters, no logos.',
@@ -240,7 +240,7 @@ export const STRIP_BGS = [
   ['🏜️ رمل بيتطاير في الصحرا',
     'Golden desert dunes at sunset with fine ripples in the sand, vertical 9:16. No people, no text, no letters, no logos.',
     `Fine golden sand blowing gently off the crests of desert dunes at sunset, soft wind ripples, warm light, slow motion. ${STRIP_END}`],
-  ['✨ ليل ونجوم بتلف (مع شريط غامق)',
+  ['✨ ليل ونجوم بتلف',
     'A deep blue night sky full of stars above a dark desert horizon, vertical 9:16. No people, no text, no letters, no logos.',
     `Slow rotating star trails across a deep blue night sky, a faint Milky Way, occasional soft shooting star, very calm. ${STRIP_END}`],
 ];
