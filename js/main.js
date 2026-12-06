@@ -3363,7 +3363,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize'];
 
 function applyStyleToInputs() {
   const st = state.style;
@@ -3375,6 +3375,7 @@ function applyStyleToInputs() {
   $('#quality').value = st.quality || '1080';
   // 🖼️ علامة «لوحة للتلفزيون» في النشر بتمشي مع الشكل اللي اتحمّل (كانت بتفضل متعلّمة في الخفا)
   if ($('#pub-tvart')) $('#pub-tvart').checked = tvOn(st);
+  document.querySelectorAll('.when-sheet').forEach(e => { e.hidden = !st.handSheet; });
   syncInk(st.countInk || '');
   updateBgVisibility();
   renderReciters();
@@ -3423,6 +3424,7 @@ function setupStyle() {
   $('#wordStyle').innerHTML = opts(WORD_STYLES);
   $('#textAnim').innerHTML = opts(TEXT_ANIM);
   $('#textZone').innerHTML = opts(ZONES); $('#textInk').innerHTML = opts(INKS);
+  $('#handSheet').innerHTML = `<option value="">من غير ورقة (الكتابة على الخلفية نفسها)</option>` + Object.entries(HD.PAPERS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   $('#handFont').innerHTML = opts(HD.HAND_FONTS); $('#pen').innerHTML = opts(HD.PENS); $('#inkColor').innerHTML = opts(HD.INK_COLORS); $('#paper').innerHTML = opts(HD.PAPERS);
   $('#paper-new').onclick = () => { state.style.paperSeed = (state.style.paperSeed || 7) + 1; persist(); refreshPreview(); };
   $('#countSound').innerHTML = $('#ct-sound').innerHTML = Object.entries(ZS.REP_SOUNDS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
@@ -3450,6 +3452,7 @@ function setupStyle() {
       const v = el.type === 'checkbox' ? el.checked : el.type === 'range' || el.type === 'number' ? Number(el.value) : el.value;
       state.style[k] = v;
       if (k === 'bgType') updateBgVisibility();
+      if (k === 'handSheet') document.querySelectorAll('.when-sheet').forEach(e => { e.hidden = !v; });
       if (k === 'textZone' && v === 'auto' && !state.style.textInk) { state.style.textInk = 'auto'; $('#textInk').value = 'auto'; }
       if (k === 'bgSwitch') { $('#bgEvery-wrap').hidden = v === 'ayah'; $('#bgEvery-lbl').textContent = v === 'custom' ? 'المدة الافتراضية (ث)' : 'كل (ث)'; }
       if (['bgSwitch', 'bgEvery'].includes(k)) renderBgList();

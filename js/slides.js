@@ -2,7 +2,7 @@ import { drawMask, maskPath } from './masks.js';
 import { lookLayers, lookVignette, drawBrand, drawBumper, drawCardTrans } from './brand.js';
 import { currentZone, ZONE_SRC, SAFE_UI, safeUIOn, textBgLum } from './zone.js';
 import { keysFor, tokens as keyTokens, KEY_CATS } from './keywords.js';
-import { drawPaper, drawPen, drawInkwell } from './hand.js';
+import { drawPaper, drawPen, drawInkwell, PAPERS } from './hand.js';
 import { frameGeom, artRect, kbAt, kbAmount, drawWall, drawFrameBorder, drawPattern } from './frame.js';
 
 // رسم الشرائح (النص فوق الخلفية) على Canvas.
@@ -1018,6 +1018,40 @@ const darkenHex = (h, k) => { const [r, g, b] = hexRgb(h); return `rgb(${[r, g, 
 
 // ===== طبقة النص (شفافة، بتتحط فوق الخلفية) =====
 // seg: { kind: 'ayah'|'basmala'|'hadith'|'title', text, sub, label, footer, gradeLabel }
+// ===== 📄 ورقة الكتابة =====
+function sheetRect(R, style) {
+  const portrait = R.h > R.w;
+  const w = R.w * (portrait ? 0.84 : 0.6);
+  const h = R.h * Math.max(0.25, Math.min(0.75, (Number(style.handSheetSize) || (portrait ? 46 : 72)) / 100));
+  return { x: R.x + (R.w - w) / 2, y: R.y + R.h * (portrait ? 0.47 : 0.5) - h / 2, w, h };
+}
+function drawSheet(ctx, b, style, unit) {
+  const W = Math.max(8, Math.round(b.w)), H = Math.max(8, Math.round(b.h));
+  ctx.save();
+  ctx.translate(b.x + b.w / 2, b.y + b.h / 2); ctx.rotate(-0.012); ctx.translate(-b.w / 2, -b.h / 2);
+  // ظل الورقة على الخلفية
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 34 * unit; ctx.shadowOffsetY = 12 * unit; ctx.shadowOffsetX = 4 * unit;
+  ctx.fillStyle = '#efe6d2'; ctx.fillRect(0, 0, b.w, b.h);
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = ctx.shadowOffsetY = 0;
+  if (typeof document !== 'undefined') drawPaperInto(ctx, W, H, b.w, b.h, style);
+  // إضاءة خفيفة: الورقة مش مفرودة تمامًا
+  const g = ctx.createLinearGradient(0, 0, b.w, b.h);
+  g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(0.6, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(60,40,20,0.12)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, b.w, b.h);
+  // شريطين لزق شفافين فوق
+  for (const [x, a] of [[b.w * 0.14, -0.35], [b.w * 0.86, 0.32]]) {
+    ctx.save(); ctx.translate(x, 2 * unit); ctx.rotate(a);
+    ctx.fillStyle = 'rgba(236,226,200,0.72)'; ctx.fillRect(-48 * unit, -14 * unit, 96 * unit, 28 * unit);
+    ctx.strokeStyle = 'rgba(160,140,100,0.25)'; ctx.lineWidth = 1; ctx.strokeRect(-48 * unit, -14 * unit, 96 * unit, 28 * unit);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function drawPaperInto(ctx, W, H, w, h, style) {
+  // drawPaper بيرسم نسخته المحفوظة على (0,0) بالمقاس ده — الإحداثيات هنا متحركة على مكان الورقة
+  ctx.save(); ctx.scale(w / W, h / H); drawPaper(ctx, W, H, style.handSheet, style.paperSeed || 7); ctx.restore();
+}
+
 export function drawOverlay(ctx, W, H, seg, style) {
   ctx.save();
   const TF = textFont(style);
@@ -1054,8 +1088,17 @@ export function drawOverlay(ctx, W, H, seg, style) {
     bottom = Math.min(bottom, R.y + R.h * (SAFE_UI.y1 - 0.03)); footerY = bottom + 30 * unit;
   }
   // 📐 مكان الكلام: مساحة معيّنة (تلقائي = أهدى مساحة في الخلفية)
-  const zone = currentZone(style, Math.round(R.w), Math.round(R.h));
+  let zone = currentZone(style, Math.round(R.w), Math.round(R.h));
   let ink = null;
+  // 📄 ورقة للكتابة بخط اليد (اختياري، بس مع ✍️ كتابة بخط اليد): ورقة فوق الخلفية والآية بتتكتب عليها
+  const sheet = style.handwrite && !style.hideText && PAPERS[style.handSheet] ? sheetRect(R, style) : null;
+  if (sheet) {
+    drawSheet(ctx, sheet, style, unit);
+    const mx = sheet.w * 0.09, my = sheet.h * 0.1;
+    zone = { x0: (sheet.x + mx - R.x) / R.w, x1: (sheet.x + sheet.w - mx - R.x) / R.w, y0: (sheet.y + my - R.y) / R.h, y1: (sheet.y + sheet.h - my - R.y) / R.h, lum: 0.88 };
+    const ik = style.inkColor || '#1b1714';
+    ink = { text: ik, sub: ik, accent: ik, shadow: 'rgba(255,255,255,0.25)' };
+  }
   if (zone) {
     const m = 26 * unit;
     const zx0 = R.x + zone.x0 * R.w + m, zx1 = R.x + zone.x1 * R.w - m;
@@ -1067,7 +1110,7 @@ export function drawOverlay(ctx, W, H, seg, style) {
     bottom = zy1 - (style.showFooter && seg.footer ? fs * 1.7 : 0);
     if (bottom - top < H * 0.12) { const c = (top + bottom) / 2; top = c - H * 0.06; bottom = c + H * 0.06; }
     // لون الكلام حسب إضاءة المساحة (بعد التعتيم)
-    if (style.textInk === 'auto' && zone.lum != null) {
+    if (style.textInk === 'auto' && zone.lum != null && !sheet) {
       const lum = zone.lum * (1 - (style.dim || 0));
       ink = lum > 0.58
         ? { text: '#2b211a', sub: '#4d4036', accent: darken(style.accent, 0.45), shadow: 'rgba(255,255,255,0.35)' }
@@ -1075,7 +1118,7 @@ export function drawOverlay(ctx, W, H, seg, style) {
     }
   }
   // 🛟 أمان الألوان: لو لون الكلام قريب أوي من لون الخلفية (كلام غامق على فيديو ليل مثلًا) بنقلبه أبيض/غامق لوحده
-  if (!ink && !style.hideText) {
+  if (!ink && !style.hideText && !sheet) {
     let bl = null;
     if (style.bgType === 'motion') bl = 0.18; // مشاهد الموشن بتسيب مكان الكلام غامق
     else if (style.bgType === 'paper') bl = style.paper === 'kraft' ? 0.6 : 0.88;
