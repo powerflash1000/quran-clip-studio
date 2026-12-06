@@ -34,7 +34,7 @@ import * as WT from './words.js';
 import { fetchFirst, imageViaProxy } from './net.js';
 import * as SP from './speech.js';
 import { bgSchedule, pickBg } from './bglist.js';
-import { saveMediaList, loadMediaList, saveLiveVideo, loadLiveVideo, deleteLiveVideo } from './mediastore.js';
+import { saveMediaList, loadMediaList, saveLiveVideo, loadLiveVideo, deleteLiveVideo, addSavedBg, listSavedBgs, deleteSavedBg } from './mediastore.js';
 import { splitRange, chaptersText, chaptersWarnings } from './series.js';
 import { parseRefs, embedFor, surahInText, fbIdFrom, fbEmbedSrc } from './automation.js';
 import * as PL from './planner.js';
@@ -3655,6 +3655,46 @@ function makeMediaItem(file) {
 
 const persistMedia = () => saveMediaList(state.mediaList);
 
+// ===== ⭐ خلفياتي المحفوظة (IndexedDB) =====
+function bgThumb(m) {
+  try {
+    const el = m.el, iw = el.naturalWidth || el.videoWidth, ih = el.naturalHeight || el.videoHeight;
+    if (!iw || !ih) return m.thumb || '';
+    const c = document.createElement('canvas'); c.width = 108; c.height = 192;
+    const k = Math.max(108 / iw, 192 / ih);
+    c.getContext('2d').drawImage(el, (108 - iw * k) / 2, (192 - ih * k) / 2, iw * k, ih * k);
+    return c.toDataURL('image/jpeg', 0.8);
+  } catch { return m.thumb || ''; }
+}
+async function saveBgToLibrary(m) {
+  if (!m?.file) return;
+  const have = await listSavedBgs();
+  if (have.some(x => x.name === m.file.name && x.blob?.size === m.file.size)) { status('⭐ الخلفية دي محفوظة قبل كده في «خلفياتي».'); return; }
+  try {
+    await addSavedBg(m.file, bgThumb(m));
+    status(`⭐ اتحفظت في «خلفياتي» — هتلاقيها تحت قايمة الخلفيات في أي وقت.`);
+    renderSavedBgs();
+  } catch (e) { showError(new Error('ماقدرتش أحفظها (ممكن مساحة المتصفح خلصت): ' + (e.message || e))); }
+}
+async function renderSavedBgs() {
+  const box = $('#saved-bgs'); if (!box) return;
+  const items = await listSavedBgs();
+  $('#saved-count').textContent = items.length ? `(${Q.arabicNum(items.length)})` : '';
+  $('#saved-cur').hidden = !state.mediaList.length;
+  box.innerHTML = '';
+  for (const it of items) {
+    const d = document.createElement('div'); d.className = 'saved-item'; d.title = `${it.name} — دوس عشان تبقى الخلفية`;
+    d.innerHTML = `${it.thumb ? `<img alt="" src="${it.thumb}">` : '<div style="display:grid;place-items:center;height:100%">🖼️</div>'}${it.type.startsWith('video') ? '<span class="vid">🎞️</span>' : ''}<button class="del" type="button" title="شيلها من خلفياتي">✕</button><button class="add" type="button" title="ضيفها جنب الخلفيات الموجودة">＋</button>`;
+    const file = () => new File([it.blob], it.name, { type: it.type });
+    d.onclick = e => {
+      if (e.target.closest('.del')) { if (confirm('تشيل الخلفية دي من «خلفياتي»؟')) deleteSavedBg(it.id).then(renderSavedBgs); return; }
+      setMedia(file(), !!e.target.closest('.add'));
+      status(e.target.closest('.add') ? '＋ اتضافت جنب الخلفيات.' : '✅ بقت الخلفية.');
+    };
+    box.appendChild(d);
+  }
+}
+
 // append = true: ضيفها جنب الخلفيات الموجودة بدل ما تستبدلهم
 function setMedia(file, append = false, secs = null) {
   const item = makeMediaItem(file);
@@ -3683,6 +3723,7 @@ function renderBgList() {
   const ol = $('#bg-list');
   ol.innerHTML = '';
   $('#bg-name').hidden = list.length > 0;
+  if ($('#saved-cur')) $('#saved-cur').hidden = !list.length;
   $('#bg-switch-row').hidden = list.length < 2;
   $('#bg-list-actions').hidden = list.length < 2;
   if (!list.length) $('#bg-name').textContent = 'مفيش خلفية مختارة — ارفع صورة/فيديو أو اختار من الخلفيات المجانية';
@@ -3767,6 +3808,7 @@ function renderBgList() {
     li.appendChild(name);
     const mk = (txt, title, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn icon'; b.textContent = txt; b.title = title; b.disabled = !!dis; b.onclick = fn; li.appendChild(b); };
     const swap = j => { [list[i], list[j]] = [list[j], list[i]]; state.media = list[0]; persistMedia(); renderBgList(); refreshPreview(); };
+    mk('⭐', 'احفظها في «⭐ خلفياتي» عشان تستخدمها في أي فيديو بعد كده', () => saveBgToLibrary(m));
     if (list.length > 1) {
       const inp = document.createElement('input');
       inp.type = 'number'; inp.min = '0.5'; inp.max = '120'; inp.step = '0.5';
@@ -8324,6 +8366,22 @@ async function init() {
   setupCompile();
   setupPlatforms();
   setupPaperGallery();
+  renderSavedBgs();
+  $('#saved-import').onchange = async e => {
+    const files = [...e.target.files]; e.target.value = '';
+    let n = 0;
+    for (const f of files) {
+      status(`📥 بيحفظ ${Q.arabicNum(n + 1)} من ${Q.arabicNum(files.length)}…`);
+      let thumb = '';
+      if (f.type.startsWith('image/')) {
+        try { const bm = await createImageBitmap(f); const c = document.createElement('canvas'); c.width = 108; c.height = 192; const k = Math.max(108 / bm.width, 192 / bm.height); c.getContext('2d').drawImage(bm, (108 - bm.width * k) / 2, (192 - bm.height * k) / 2, bm.width * k, bm.height * k); thumb = c.toDataURL('image/jpeg', 0.8); bm.close?.(); } catch { /* من غير صورة صغيرة */ }
+      }
+      try { await addSavedBg(f, thumb); n++; } catch (err) { showError(new Error('وقف الحفظ (ممكن مساحة المتصفح خلصت): ' + (err.message || err))); break; }
+    }
+    renderSavedBgs();
+    status(`⭐ اتحفظ ${Q.arabicNum(n)} في «خلفياتي».`);
+  };
+  $('#saved-cur').onclick = () => { const m = state.mediaList[0]; if (!m) { status('مفيش خلفية صورة/فيديو شغالة دلوقتي.'); return; } saveBgToLibrary(m); };
   restoreMedia();
   setupReciters();
   setupAyahSearch();

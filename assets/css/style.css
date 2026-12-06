@@ -560,3 +560,11 @@ audio.full { width: 100%; margin: .4rem 0; }
 .paper-gallery .pg { flex: 0 0 auto; width: 74px; padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; cursor: pointer; color: inherit; font-size: 11px; line-height: 1.3; }
 .paper-gallery .pg:hover { border-color: var(--accent, #f2b440); }
 .paper-gallery .pg img { width: 70px; height: 124px; object-fit: cover; border-radius: 6px; display: block; }
+
+/* ⭐ خلفياتي المحفوظة */
+.saved-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: .35rem; max-height: 300px; overflow-y: auto; }
+.saved-item { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); aspect-ratio: 9 / 16; background: var(--field); cursor: pointer; }
+.saved-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.saved-item .vid { position: absolute; inset: auto 3px 3px auto; font-size: .7rem; }
+.saved-item button { position: absolute; top: 2px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: .75rem; line-height: 1; cursor: pointer; padding: 0; }
+.saved-item .del { left: 2px; } .saved-item .add { right: 2px; }

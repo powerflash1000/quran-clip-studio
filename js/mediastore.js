@@ -1,13 +1,14 @@
 // حفظ ملفات الخلفيات في المتصفح (IndexedDB) عشان متضيعش لما الصفحة تتقفل أو تعمل Refresh
-const DB = 'qcs-media', STORE = 'bg', LIVE = 'live';
+const DB = 'qcs-media', STORE = 'bg', LIVE = 'live', SAVED = 'saved';
 
 function openDb() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 2);
+    const r = indexedDB.open(DB, 3);
     r.onupgradeneeded = () => {
       const names = r.result.objectStoreNames;
       if (!names.contains(STORE)) r.result.createObjectStore(STORE);
       if (!names.contains(LIVE)) r.result.createObjectStore(LIVE); // فيديوهات قايمة البث
+      if (!names.contains(SAVED)) r.result.createObjectStore(SAVED, { keyPath: 'id' }); // ⭐ خلفياتي المحفوظة
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -75,4 +76,31 @@ export async function deleteLiveVideo(id) {
     await done(tx);
     db.close();
   } catch { /* مش مهم */ }
+}
+
+// ===== ⭐ خلفياتي المحفوظة: صور/فيديوهات تحفظها مرة وتستخدمها في أي فيديو بعد كده =====
+// { id, name, type, blob, thumb (dataURL صغير), added }
+export async function addSavedBg(file, thumb = '') {
+  const db = await openDb();
+  const tx = db.transaction(SAVED, 'readwrite');
+  const item = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: file.name || 'background', type: file.type || 'image/jpeg', blob: file, thumb, added: Date.now() };
+  tx.objectStore(SAVED).put(item);
+  await done(tx); db.close();
+  return item;
+}
+export async function listSavedBgs() {
+  try {
+    const db = await openDb();
+    const tx = db.transaction(SAVED, 'readonly');
+    const req = tx.objectStore(SAVED).getAll();
+    const out = await new Promise((res, rej) => { req.onsuccess = () => res(req.result || []); req.onerror = () => rej(req.error); });
+    db.close();
+    return out.sort((a, b) => b.added - a.added);
+  } catch { return []; }
+}
+export async function deleteSavedBg(id) {
+  const db = await openDb();
+  const tx = db.transaction(SAVED, 'readwrite');
+  tx.objectStore(SAVED).delete(id);
+  await done(tx); db.close();
 }
