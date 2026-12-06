@@ -241,6 +241,10 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
   if (st.intro && st.intro.trim() && segs.length) {
     segs.unshift({ kind: 'title', text: st.intro.trim(), sub: '', label: '', footer: '', silence: Number(st.introSeconds) || 1.6 });
   }
+  // 🔔 كارت الاشتراك/المشاركة «بعد ما الآية تخلص»: مساحة هادية في الآخر (الخلفية والعلامة بس، من غير كتابة) والكروت بتظهر فيها
+  if (segs.length && (st.subCard === 'end' || st.subCard === 'both') && st.subCardWhen === 'after' && !st.loop) {
+    segs.push({ kind: 'title', text: '', sub: '', label: '', footer: '', silence: BR.subTotal(st) + 0.9, noText: true, subTail: true });
+  }
   // مقدمة / خاتمة القناة (زي الريلز): لوجو + اسم القناة + الحساب
   if (st.bumper && segs.length) {
     const secs = Math.max(1.5, Math.min(5, Number(st.bumperSecs) || 2.5));
@@ -3363,7 +3367,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize'];
 
 function applyStyleToInputs() {
   const st = state.style;
@@ -3375,6 +3379,7 @@ function applyStyleToInputs() {
   $('#quality').value = st.quality || '1080';
   // 🖼️ علامة «لوحة للتلفزيون» في النشر بتمشي مع الشكل اللي اتحمّل (كانت بتفضل متعلّمة في الخفا)
   if ($('#pub-tvart')) $('#pub-tvart').checked = tvOn(st);
+  document.querySelectorAll('.when-sublead').forEach(e => { e.hidden = st.subCardWhen === 'after'; });
   document.querySelectorAll('.when-sheet').forEach(e => { e.hidden = !st.handSheet; });
   syncInk(st.countInk || '');
   updateBgVisibility();
@@ -3443,6 +3448,7 @@ function setupStyle() {
   $('#countTheme').innerHTML = $('#ct-theme').innerHTML = Object.entries(WHEEL_THEMES).map(([k, t]) => `<option value="${k}">🎨 ${t.name}</option>`).join('');
   $('#mask').innerHTML = opts(MASKS); $('#maskBg').innerHTML = opts(MASK_BGS); $('#maskEdge').innerHTML = opts(MASK_EDGES); $('#hook').innerHTML = opts(HOOKS);
   $('#frame').innerHTML = opts(FRAMES); $('#kenBurns').innerHTML = opts(KEN_BURNS); $('#pattern').innerHTML = opts(PATTERNS);
+  $('#subCardWhen').innerHTML = opts(BR.SUB_WHEN);
   for (const [id, o] of [['handlePos', BR.POSITIONS], ['logoPos', BR.POSITIONS], ['look', BR.LOOKS], ['light', BR.LIGHTS], ['cardTrans', BR.CARD_TRANS], ['bumper', BR.BUMPERS], ['subCard', BR.SUB_CARD], ['subCardPos', BR.SUB_POS]]) $('#' + id).innerHTML = opts(o);
   $('#recFx').innerHTML = Object.entries(REC_FX).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   applyStyleToInputs();
@@ -3452,6 +3458,7 @@ function setupStyle() {
       const v = el.type === 'checkbox' ? el.checked : el.type === 'range' || el.type === 'number' ? Number(el.value) : el.value;
       state.style[k] = v;
       if (k === 'bgType') updateBgVisibility();
+      if (k === 'subCardWhen') document.querySelectorAll('.when-sublead').forEach(e => { e.hidden = v === 'after'; });
       if (k === 'handSheet') document.querySelectorAll('.when-sheet').forEach(e => { e.hidden = !v; });
       if (k === 'textZone' && v === 'auto' && !state.style.textInk) { state.style.textInk = 'auto'; $('#textInk').value = 'auto'; }
       if (k === 'bgSwitch') { $('#bgEvery-wrap').hidden = v === 'ayah'; $('#bgEvery-lbl').textContent = v === 'custom' ? 'المدة الافتراضية (ث)' : 'كل (ث)'; }

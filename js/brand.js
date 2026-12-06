@@ -312,6 +312,8 @@ export function drawBumper(ctx, W, H, seg, style, textFontName) {
 // بيترسم فوق الريل في وقت معيّن (أوله/آخره)، من اسم القناة واللوجو اللي في البرنامج
 export const SUB_CARD = { '': 'من غير', start: 'في الأول', end: 'في الآخر', both: 'في الأول وفي الآخر' };
 export const SUB_POS = { center: 'في النص', top: 'فوق', bottom: 'تحت' };
+// كارت «في الآخر»: فوق آخر آية (وبيخلص قبل نهاية الفيديو بكام ثانية تختارها)، أو بعد ما التلاوة تخلص خالص
+export const SUB_WHEN = { over: 'فوق آخر آية (قبل النهاية)', after: 'بعد ما الآية تخلص (الفيديو بيطول ثواني)' };
 export const SUB_SECS = 3.4;
 // 📤 كارت «شارك» بييجي ورا كارت الاشتراك على طول (بيتقفل لو shareCard === false)
 export const SHARE_SECS = 3.2;
@@ -324,7 +326,10 @@ export function subCardStarts(style, duration) {
   const intro = style.bumper === 'intro' || style.bumper === 'both' ? bs : 0;
   const outro = style.bumper === 'outro' || style.bumper === 'both' ? bs : 0;
   const T = subTotal(style);
-  const first = intro + 1, last = duration - outro - T - 0.6;
+  // «بعد الآية»: الفيديو فيه مساحة فاضية في الآخر قدّ الكروت + 0.9 ث — بيظهروا فيها
+  // «فوق آخر آية»: بيخلصوا قبل نهاية الفيديو بـ subCardLead ثانية (افتراضي 0.6)
+  const lead = style.subCardWhen === 'after' ? 0.45 : Math.max(0, Math.min(8, Number(style.subCardLead ?? 0.6)));
+  const first = intro + 1, last = duration - outro - T - lead;
   const out = [];
   if (style.subCard === 'start' || style.subCard === 'both') out.push(first);
   if ((style.subCard === 'end' || style.subCard === 'both') && last > (out[0] ?? -9) + T + 0.5) out.push(last);

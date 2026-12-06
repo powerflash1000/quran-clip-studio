@@ -52,7 +52,7 @@ export const DEFAULT_STYLE = {
   look: '',                 // لون سينمائي للخلفية
   light: '', lightAmount: 1, // إضاءة: أشعة / تسريب نور / توهج / بوكيه / ذرات / نجوم
   cardTrans: '',            // انتقال بين الكروت: ومضة / غمقان / شعاع
-  bumper: '', channelName: 'قرآن يريح القلب 🤍', outroText: 'تابعنا لمزيد من التلاوات', bumperSecs: 2.5, subCard: '', subCardPos: 'center', shareCard: true,
+  bumper: '', channelName: 'قرآن يريح القلب 🤍', outroText: 'تابعنا لمزيد من التلاوات', bumperSecs: 2.5, subCard: '', subCardPos: 'center', shareCard: true, subCardWhen: 'over', subCardLead: 0.6,
   bgSwitch: 'ayah',         // ayah | seconds — لو فيه أكتر من خلفية
   bgEvery: 6,
   bgFade: true,
