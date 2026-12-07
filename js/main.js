@@ -8230,6 +8230,27 @@ function setupPaperGallery() {
   });
 }
 
+// ===== 📜 ١٠٠ خلفية ورق للكتابة بخط اليد (اتولّدت بهيجزفيلد، متخزّنة في assets/handpapers/001…100) =====
+const HAND_PAPERS_N = 100;
+function setupHandPapers() {
+  const html = Array.from({ length: HAND_PAPERS_N }, (_, i) => { const n = String(i + 1).padStart(3, '0'); return `<button type="button" data-hp="${n}" title="ورقة ${i + 1}"><img src="assets/handpapers/${n}.thumb.jpg" alt="" loading="lazy"><span>${i + 1}</span></button>`; }).join('');
+  // بتترسم أول ما تفتح القايمة بس (عشان الصفحة ماتتقلش)
+  document.querySelectorAll('.hp-box').forEach(d => d.addEventListener('toggle', () => { const g = d.querySelector('.hp-gallery'); if (d.open && !g.childElementCount) g.innerHTML = html; }));
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('.hp-gallery [data-hp]'); if (!b) return;
+    const n = b.dataset.hp;
+    status(`⏳ بيحمّل الورقة ${Number(n)}…`);
+    try {
+      const blob = await (await fetch(`assets/handpapers/${n}.jpg`)).blob();
+      setMedia(new File([blob], `ورقة-${n}.jpg`, { type: 'image/jpeg' }));
+      state.style.dim = 0; if ($('#dim')) $('#dim').value = 0; // الورق مايتغمّقش (الحبر غامق)
+      state.style.handSheet = ''; if ($('#handSheet')) $('#handSheet').value = ''; // الورقة في الصورة نفسها
+      persist(); refreshPreview();
+      status(`✅ ورقة ${Number(n)} بقت الخلفية — ⭐ جنبها في القايمة لو عايز تحفظها في «خلفياتي».`);
+    } catch (err) { status('❌ مقدرتش أحمّل الورقة: ' + (err.message || err)); }
+  });
+}
+
 // ===== 🎯 إعدادات جاهزة لكل منصة: المقاس + مكان الكلام بعيد عن أزرار التطبيق + تنبيه المدة =====
 const PLAT_PRESETS = {
   shorts: { icon: '▶️', name: 'يوتيوب شورتس', aspect: '9:16', safeUI: true, max: 180, best: [15, 60], tip: 'لحد ٣ دقايق، وأحسن أداء من ١٥ لـ ٦٠ ثانية. حط كلمة البحث في العنوان.' },
@@ -8366,6 +8387,7 @@ async function init() {
   setupCompile();
   setupPlatforms();
   setupPaperGallery();
+  setupHandPapers();
   renderSavedBgs();
   $('#saved-import').onchange = async e => {
     const files = [...e.target.files]; e.target.value = '';
