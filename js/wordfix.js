@@ -227,6 +227,7 @@ export function openWordFix(opts) {
       <select data-x="prov">${providers.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select>
       <button class="btn primary" data-x="gen" type="button">🔁 ولّد الحتة دي بس</button>
       <button class="btn" data-x="rec" type="button" title="لو المولّد مصمم يقولها غلط: سجّل الكلمة بصوتك من المايك وتتركّب مكانها">🎙️ سجّلها بصوتك</button>
+      ${providers.some(p => p.convert) ? '<label class="check" title="بيبعت تسجيلك لـ ElevenLabs ويرجّعه بنفس نطقك ونبرتك بس بصوت الـ voice بتاعك هناك — فمايبانش فرق في الصوت"><input type="checkbox" data-x="recConv" checked> 🔄 حوّل تسجيلي لصوت ElevenLabs</label>' : ''}
     </div>
     <div class="wf-row wf-vars" data-x="vars"></div>
     <div class="wf-row"><label class="check"><input type="checkbox" data-x="ctx" checked> 🔗 ولّدها في سياق الجملة (بنبرة وعلو الكلام العادي — أنصح بيها)</label>
@@ -399,8 +400,15 @@ export function openWordFix(opts) {
       rec.onstop = async () => {
         stream.getTracks().forEach(t => t.stop()); rec = null; q('rec').textContent = '🎙️ سجّلها بصوتك';
         try {
-          const raw = await conform(await decode(await new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' }).arrayBuffer()), work);
-          takes.push({ buf: trimEdges(raw), prov: 'صوتك 🎙️', gain: 1 }); take = takes.length - 1;
+          let blob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' }), label = 'صوتك 🎙️';
+          const conv = q('recConv')?.checked && providers.find(p => p.convert);
+          if (conv) {
+            status('🔄 بيحوّل تسجيلك لصوت ElevenLabs…');
+            try { blob = await conv.convert(blob); label = 'صوتك ← ElevenLabs 🔄'; }
+            catch (e) { status('⚠️ التحويل مانفعش (' + (e.message || e) + ') — حطيت تسجيلك زي ما هو.'); }
+          }
+          const raw = await conform(await decode(await blob.arrayBuffer()), work);
+          takes.push({ buf: trimEdges(raw), prov: label, gain: 1 }); take = takes.length - 1;
           renderTakes(); ui(); playPatched();
           status('اسمعها في الجملة. لو علوها مختلف ظبّطه بـ 🔉/🔊، ولو عجبتك «✅ اعتمد التصليح ده».');
         } catch (e) { status('❌ ' + (e.message || e)); }

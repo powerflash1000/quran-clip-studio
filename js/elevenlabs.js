@@ -107,3 +107,17 @@ export function prepareText(text) {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+// 🔄 صوتك ← صوت ElevenLabs (Speech-to-Speech): نفس النطق والنبرة اللي قلتهم، بس بالصوت المختار.
+// بيتحاسب على مدة التسجيل (كلمة واحدة = ثانية أو اتنين بس)
+export async function voiceChange(audioBlob, voiceId = '', perf = {}) {
+  const { elevenVoiceId } = getSettings();
+  const fd = new FormData();
+  fd.append('audio', audioBlob, 'word.webm');
+  fd.append('model_id', 'eleven_multilingual_sts_v2');
+  fd.append('remove_background_noise', 'true');
+  fd.append('voice_settings', JSON.stringify({ stability: perf.stability ?? 0.6, similarity_boost: 0.9, style: perf.style ?? 0, use_speaker_boost: true }));
+  const res = await call(`/v1/speech-to-speech/${encodeURIComponent(voiceId || elevenVoiceId)}?output_format=mp3_44100_128`, { method: 'POST', headers: { Accept: 'audio/mpeg' }, body: fd });
+  if (!res.ok) throw new Error(`ElevenLabs (تحويل الصوت) ${res.status}: ${await errorText(res)}`);
+  return new Blob([await res.arrayBuffer()], { type: 'audio/mpeg' });
+}
