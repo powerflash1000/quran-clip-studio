@@ -575,3 +575,10 @@ audio.full { width: 100%; margin: .4rem 0; }
 .hp-gallery button { padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; cursor: pointer; aspect-ratio: 9 / 16; background: var(--field); position: relative; }
 .hp-gallery img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .hp-gallery span { position: absolute; bottom: 1px; right: 3px; font-size: .62rem; color: #fff; text-shadow: 0 0 3px #000; }
+
+/* أقسام بتتضم وتتفتح (▸ / ▾) */
+details.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: .4rem; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: '▸'; font-size: 1rem; color: var(--accent); transition: transform .15s; }
+details.fold[open] > summary::before { transform: rotate(90deg); }
+details.fold > summary h2, details.fold > summary h3 { display: inline; margin: .2rem 0; }
