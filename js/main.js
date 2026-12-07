@@ -2369,7 +2369,8 @@ function wireAudioControls(li, b, sync) {
     if (GT.hasKey()) providers.push({
       id: 'gtts', name: `Gemini — ${gVoice} (مجاني)`,
       note: kind === 'ai' ? '⚠️ الصوت الأصلي من ElevenLabs بصوتك — Gemini صوته مختلف، فالكلمة هتبان. ينفع لو الكلام كله Gemini.' : 'نفس صوت Gemini — مجاني.',
-      speak: t => GT.speak(EL.prepareText(t), b.gVoice, emotion(b.emo).say || ''),
+      // نفس نبرة الكلام: من غير تأكيد ولا علو — كأنها حتة من نص جملة هادية
+      speak: t => GT.speak(EL.prepareText(t), b.gVoice, [emotion(b.emo).say || '', 'Speak it as a natural part of a calm continuous sentence: same soft volume, steady pitch and pace as normal speech, no emphasis, no raised voice, no pause at the start.'].filter(Boolean).join(' ')),
     });
     if (!providers.length) { alert('محتاج مفتاح ElevenLabs أو Gemini من ⚙️ الإعدادات عشان تولّد الكلمة.'); return; }
     openWordFix({

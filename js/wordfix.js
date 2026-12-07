@@ -126,9 +126,13 @@ const rms = (b, t0 = 0, t1 = b.duration) => {
   return n ? Math.sqrt(s / n) : 0;
 };
 // بيحط الحتة الجديدة مكان [a,b] بفيد صغير في الطرفين وبعلو قريب من الأصل
-export function splice(orig, snip, a, b) {
+export function splice(orig, snip, a, b, gainMul = 1) {
   const sr = orig.sampleRate, A = Math.round(a * sr), Bz = Math.round(b * sr), F = Math.round(FADE * sr);
-  const g = (() => { const r0 = rms(orig, a, b), r1 = rms(snip); return r0 && r1 ? Math.min(2, Math.max(0.5, r0 / r1)) : 1; })();
+  // العلو: زي الكلام اللي حوالين الحتة (ثانية قبلها وثانية بعدها) — مش بس الكلمة الغلط نفسها
+  const g = (() => {
+    const r0 = rms(orig, Math.max(0, a - 1.2), Math.min(orig.duration, b + 1.2)) || rms(orig, a, b), r1 = rms(snip);
+    return (r0 && r1 ? Math.min(3, Math.max(0.3, r0 / r1)) : 1) * gainMul;
+  })();
   const len = A + snip.length + (orig.length - Bz);
   const out = new AudioBuffer({ length: len, numberOfChannels: orig.numberOfChannels, sampleRate: sr });
   for (let c = 0; c < orig.numberOfChannels; c++) {
@@ -191,6 +195,8 @@ export function openWordFix(opts) {
       <button class="btn primary" data-x="gen" type="button">🔁 ولّد الحتة دي بس</button>
     </div>
     <div class="wf-row wf-vars" data-x="vars"></div>
+    <div class="wf-row"><label class="check"><input type="checkbox" data-x="ctx" checked> 🔗 ولّدها في سياق الجملة (بنبرة وعلو الكلام العادي — أنصح بيها)</label>
+      <span>علو النسخة: <button class="btn icon" data-x="vDown" type="button" title="أوطى">🔉</button><button class="btn icon" data-x="vUp" type="button" title="أعلى">🔊</button> <span data-x="vPct"></span></span></div>
     <p class="wf-hint" data-x="provNote"></p>
     <div class="wf-takes" data-x="takes"></div>
     <div class="wf-row">
@@ -271,8 +277,7 @@ export function openWordFix(opts) {
       for (const [name, say] of v) {
         status(`⏳ بيولّد «${say}» (${name})…`);
         try {
-          const raw = await decode(await (await p.speak(say)).arrayBuffer());
-          takes.push({ buf: trimEdges(await conform(raw, work)), prov: name }); take = takes.length - 1; renderTakes();
+          await makeTake(p, say, name); renderTakes();
         } catch (e) { status('❌ ' + (e.message || e)); break; }
       }
       all.disabled = false; ui();
@@ -307,25 +312,41 @@ export function openWordFix(opts) {
 
   // التوليد: الحتة بس، وكل نسخة بتتحفظ تختار منها
   const renderTakes = () => {
+    q('vPct').textContent = takes[take] ? `${Math.round((takes[take].gain || 1) * 100)}٪` : '';
     q('takes').innerHTML = takes.map((t, i) => `<button class="btn${i === take ? ' on' : ''}" data-t="${i}" type="button">▶ نسخة ${i + 1} — ${t.prov}</button>`).join('');
     q('takes').querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { take = +b.dataset.t; renderTakes(); ui(); playPatched(); }; });
   };
-  const patched = () => takes[take] && splice(work, takes[take].buf, A, B);
+
+  // 🔗 «في سياق الجملة»: بنولّد الكلمة ومعاها ٣ كلمات قبلها و٣ بعدها (فالنبرة والعلو بيطلعوا زي الكلام العادي، مش كلمة لوحدها بصوت عالي)،
+  // وبعدين بنقص الكلمة نفسها بس من النتيجة
+  const ctxWords = () => ({ prev: words.slice(Math.max(0, selA - 3), selA).map(w => w.text).join(' '), next: words.slice(selB + 1, selB + 4).map(w => w.text).join(' ') });
+  const makeTake = async (p, say, label) => {
+    const useCtx = q('ctx').checked, c = ctxWords();
+    const full = useCtx ? [c.prev, say, c.next].filter(Boolean).join(' ') : say;
+    const raw = await conform(await decode(await (await p.speak(full, c)).arrayBuffer()), work);
+    let buf = raw;
+    if (useCtx && (c.prev || c.next)) {
+      const tok = t => String(t).split(/\s+/).filter(Boolean);
+      const ws = estimateWords(raw, full), i0 = tok(c.prev).length, i1 = i0 + tok(say).length - 1;
+      if (ws[i0] && ws[i1]) buf = slice(raw, Math.max(0, ws[i0].start - 0.03), Math.min(raw.duration, ws[i1].end + 0.04));
+    }
+    takes.push({ buf: trimEdges(buf), prov: label, gain: 1 }); take = takes.length - 1;
+  };
+  const patched = () => takes[take] && splice(work, takes[take].buf, A, B, takes[take].gain || 1);
   const playPatched = () => { const p = patched(); if (!p) return; const len = takes[take].buf.duration; play(Math.max(0, A - 1.5), Math.min(p.duration, A + len + 1.2), p); };
   q('gen').onclick = async () => {
     const p = providers.find(x => x.id === q('prov').value), say = q('say').value.trim();
     if (!p || !say) return;
     const btn = q('gen'); btn.disabled = true; status(`⏳ بيولّد «${say}» بـ ${p.name}…`);
     try {
-      const blob = await p.speak(say);
-      const raw = await decode(await blob.arrayBuffer());
-      const buf = trimEdges(await conform(raw, work));
-      takes.push({ buf, prov: p.name.split(' ')[0] }); take = takes.length - 1;
+      await makeTake(p, say, p.name.split(' ')[0]);
       renderTakes(); ui(); playPatched();
       status('اسمعها في الجملة. لو مش مظبوطة: عدّل التشكيل أو جرّب المولّد التاني ودوس «🔁» تاني — كل نسخة بتفضل هنا تختار منها.');
     } catch (e) { status('❌ ' + (e.message || e)); } finally { btn.disabled = false; ui(); }
   };
   q('playNew').onclick = playPatched;
+  const vol = d => { const t = takes[take]; if (!t) return; t.gain = Math.min(2.5, Math.max(0.3, (t.gain || 1) * d)); q('vPct').textContent = `${Math.round(t.gain * 100)}٪`; playPatched(); };
+  q('vDown').onclick = () => vol(0.85); q('vUp').onclick = () => vol(1.18);
   q('accept').onclick = () => {
     const p = patched(); if (!p) return;
     const len = takes[take].buf.duration, delta = len - (B - A);
