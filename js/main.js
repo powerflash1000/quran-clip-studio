@@ -47,6 +47,7 @@ import { HOOKS, drawHook, hookSecs, drawHookStill } from './hooks.js';
 import * as ZS from './zsounds.js';
 import * as MQ from './mp3quran.js';
 import { openWordFix, estimateWords } from './wordfix.js';
+globalThis.__qcsTranslit = w => GT.translit(w); // 🔤 «بالإنجليزي» في صلّح كلمة
 import { setupTimeline, rangeAyat, fmtT } from './timeline.js';
 import { loopReady, exportLongLoop } from './fastexport.js';
 import { PLATFORMS, generate, getPublishSettings, setPublishSettings, canShareFile, shareFile } from './publish.js';

@@ -13,6 +13,31 @@ const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60); return `${m
 // كتابات تانية لنفس النطق — بعض المولّدات (ElevenLabs خصوصًا) بتتجاهل الضمة على الألف وبتقرا «أَدخل».
 // الكتابة دي للصوت بس، والنص اللي في الفيديو مابيتغيّرش.
 const M = /[\u064B-\u0652]/g;
+// 🔤 النطق بحروف إنجليزي (للصوت بس): «الزُّطِّ» ← «az-zutt». لام الشمسية بتتدغم، وآخر كلمة بتتقري بالسكون (وقف)
+const SUN = 'تثدذرزسشصضطظلن';
+export function latinSay(text) {
+  const tr = globalThis.__qcsTranslit;
+  if (!tr) return '';
+  const ws = String(text || '').split(/\s+/).filter(Boolean);
+  return ws.map((w, k) => {
+    let b = w.replace(/[^\u0621-\u0652]/g, '').replace(/([\u064B-\u0650\u0652])\u0651/g, '\u0651$1');
+    if (!b) return w;
+    let pre = '';
+    const pm = /^([وفب])\u064E?(?=ال)/.exec(b);
+    if (pm) { pre = { و: 'wa', ف: 'fa', ب: 'bi' }[pm[1]]; b = b.slice(pm[0].length); }
+    if (b.startsWith('ال')) {
+      let rest = b.slice(2).replace(/^\u0652/, '');
+      const first = rest[0] || '';
+      if (SUN.includes(first)) { const T = tr(first); pre = (pre || 'a') + T + '-'; rest = first + rest.slice(1).replace(/^\u0651/, ''); }
+      else pre = (pre ? pre + 'l-' : 'al-');
+      b = rest;
+    } else if (pm) pre = pre.replace(/a$|i$/, m => m); // و/ف/ب من غير «ال»
+    let lat = pre + tr(b);
+    if (k === ws.length - 1) lat = lat.replace(/(un|an|in|[aiu])$/, ''); // الوقف على آخر كلمة
+    return lat || w;
+  }).join(' ');
+}
+
 export function sayVariants(text) {
   const t = String(text || '').trim();
   if (!t) return [];
@@ -29,6 +54,8 @@ export function sayVariants(text) {
   const longV = (w, mark, ch) => w.replace(new RegExp(`([\u0628-\u064A])(\u0651?)${mark}(\u0651?)(?![\u0648\u064A\u0627])`, 'g'), `$1$2${mark}$3${ch}`);
   const uLong = map(w => longV(w, '\u064F', 'و'));
   if (uLong !== t) out.push(['مدّ الضمة بواو (زُوط)', uLong]);
+  const lat = /[\u064B-\u0652]/.test(t) ? latinSay(t) : '';
+  if (lat && lat !== t) out.push([`بالإنجليزي (${lat})`, lat]);
   // الضمة على أول حرف بس (من غير باقي التشكيل) — ساعات التشكيل الكامل بيلخبط الموديل
   const firstOnly = map(w => { const b = w.replace(M, ''); const m = /^([وفب]?)(.)([\u064F\u0650])/.exec(w.replace(/^([وفب])\u064E/, '$1')); return m ? b.replace(/^([وفب]?)(.)/, `$1$2${m[3]}`) : b; });
   if (firstOnly !== t) out.push(['حركة أول حرف بس', firstOnly]);
@@ -195,7 +222,8 @@ export function openWordFix(opts) {
       <span>النهاية <button class="btn icon" data-n="B,-0.05" type="button" title="النهاية لورا شوية">−</button><button class="btn icon" data-n="B,0.05" type="button" title="النهاية لقدام شوية">+</button></span>
     </div>
     <div class="wf-row">
-      <input type="text" data-x="say" placeholder="النطق الصح للحتة دي (بتشكيل)" dir="rtl">
+      <input type="text" data-x="say" placeholder="النطق الصح للحتة دي (بتشكيل) — أو بحروف إنجليزي زي az-zutt" dir="auto">
+      <button class="btn" data-x="latin" type="button" title="يكتب نطق الكلمة بحروف إنجليزي (تقدر تعدّله بإيدك): المولّد بيقرا الصوت زي ما هو مكتوب">🔤 بالإنجليزي</button>
       <select data-x="prov">${providers.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select>
       <button class="btn primary" data-x="gen" type="button">🔁 ولّد الحتة دي بس</button>
       <button class="btn" data-x="rec" type="button" title="لو المولّد مصمم يقولها غلط: سجّل الكلمة بصوتك من المايك وتتركّب مكانها">🎙️ سجّلها بصوتك</button>
@@ -351,6 +379,14 @@ export function openWordFix(opts) {
     } catch (e) { status('❌ ' + (e.message || e)); } finally { btn.disabled = false; ui(); }
   };
   q('playNew').onclick = playPatched;
+  // 🔤 النطق بحروف إنجليزي: تكتب الصوت زي ما إنت عايز تسمعه (az-zutt، ruh-maa'…) والمولّد بيقراه كده
+  q('latin').onclick = () => {
+    const cur = q('say').value.trim(); if (!cur) return;
+    const lat = /[\u0621-\u064A]/.test(cur) ? latinSay(cur) : cur;
+    if (lat) q('say').value = lat;
+    q('say').focus(); ui(); renderVars();
+    status('🔤 ده النطق بحروف إنجليزي — عدّله بإيدك لو حابب (مثلًا zutt أو zoott) ودوس «🔁 ولّد الحتة دي بس». الكتابة دي للصوت بس، والنص في الفيديو مابيتغيّرش.');
+  };
   // 🎙️ تسجيل الكلمة بصوتك (أضمن حل لما المولّد يتجاهل التشكيل) — بيتظبط علوها على الكلام اللي حواليها زي أي نسخة
   let rec = null;
   q('rec').onclick = async () => {
