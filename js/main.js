@@ -361,9 +361,13 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
 function audioTimes(text, buffer) {
   const ws = WT.words(text);
   try {
-    const t = estimateWords(buffer, ws.map(w => w.replace(/\s+/g, '')).join(' '));
-    const st = t.map(w => (typeof w === 'number' ? w : w.start));
-    if (st.length === ws.length && st.every((x, i) => Number.isFinite(x) && (i === 0 || x >= st[i - 1]))) return st;
+    // «ﷺ» مكتوبة كلمة واحدة بس بتتقال ٤ كلمات (صلى الله عليه وسلم) — نحسبها ٤ وناخد وقت أولها، عشان الكلام اللي بعدها مايسبقش الصوت
+    const spoken = [], idx = [];
+    ws.forEach((w, i) => { const parts = /ﷺ/.test(w) ? ['صلى', 'الله', 'عليه', 'وسلم'] : [w.replace(/\s+/g, '')]; idx.push(spoken.length); spoken.push(...parts); });
+    const t = estimateWords(buffer, spoken.join(' '));
+    const all = t.map(w => (typeof w === 'number' ? w : w.start));
+    const st = idx.map(k => all[k]);
+    if (all.length === spoken.length && st.every((x, i) => Number.isFinite(x) && (i === 0 || x >= st[i - 1]))) return st;
   } catch { /* نرجع للتقريبي */ }
   return WT.approxTimes(text, buffer.duration);
 }
@@ -3369,7 +3373,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize', 'handPace'];
 
 function applyStyleToInputs() {
   const st = state.style;

@@ -619,6 +619,17 @@ function glowLines(ctx, lines, cx, y, size, lineH, map, style, visible) {
 }
 
 // ===== ✍️ الكتابة بخط اليد: كل كلمة بتنكشف من اليمين للشمال في وقت نطقها، والقلم على حافة الحبر =====
+const HAND_CALM = { on: false };
+const calmMemo = new Map();
+function calmTimes(text, dur) {
+  const key = text + '|' + dur.toFixed(2);
+  if (calmMemo.has(key)) return calmMemo.get(key);
+  const ws = keyTokens(text), wt = ws.map(w => w.replace(/[\u064B-\u0670\u06D6-\u06ED]/g, '').length + 0.6), tot = wt.reduce((a, b) => a + b, 0) || 1;
+  let acc = 0; const r = ws.map((_, i) => { const v = 0.15 + acc / tot * (dur * 0.92 - 0.15); acc += wt[i]; return v; });
+  if (calmMemo.size > 200) calmMemo.clear();
+  calmMemo.set(key, r);
+  return r;
+}
 function handReveal(seg, texts, cur) {
   // رقم الكلمة في النص المرسوم ← نسبة المكتوب منها (0..1)
   const out = [];
@@ -628,11 +639,15 @@ function handReveal(seg, texts, cur) {
     if (j < cur) for (let k = 0; k < n; k++) out[off + k] = 1;
     else if (j > cur) for (let k = 0; k < n; k++) out[off + k] = 0;
     else {
-      const times = kgTimes(seg, tx);
       const dur = seg.end != null && seg.start != null ? seg.end - seg.start : (seg.silence || 3);
+      // ✍️ سرعة القلم: «مع الصوت» = كل كلمة وقت ما بتتقال (والقلم بياخد كل الوقت لحد الكلمة اللي بعدها، مش بيجري)،
+      // «هادية» = القلم بيكتب بسرعة ثابتة على مدة الكارت كلها (حسب عدد الحروف) من غير ما يجري ورا سرعة الكلام
+      const calm = HAND_CALM.on;
+      const times = calm ? calmTimes(tx, dur) : kgTimes(seg, tx);
       for (let k = 0; k < n; k++) {
         if (seg.age == null) { out[off + k] = 1; continue; }
-        const t0 = (times[k] ?? 0) - 0.08, t1 = Math.max(t0 + 0.18, Math.min((times[k + 1] ?? dur * 0.97) - 0.04, t0 + 1.6));
+        const next = times[k + 1] ?? dur * 0.97;
+        const t0 = (times[k] ?? 0) - (calm ? 0 : 0.08), t1 = calm ? next : Math.max(t0 + 0.35, Math.min(next - 0.02, t0 + 2.4));
         out[off + k] = Math.max(0, Math.min(1, (seg.age - t0) / (t1 - t0)));
       }
     }
@@ -642,6 +657,7 @@ function handReveal(seg, texts, cur) {
 }
 function drawHand(ctx, lines, cx, y, size, lineH, seg, grp, style) {
   const ink = style.inkColor || '#1b1714';
+  HAND_CALM.on = style.handPace === 'calm';
   const rev = grp && !grp.scroll ? handReveal(seg, grp.texts, grp.idx) : handReveal(seg, [seg.text], 0);
   ctx.save();
   ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';

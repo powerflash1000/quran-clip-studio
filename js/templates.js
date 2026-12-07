@@ -64,7 +64,8 @@ export const DEFAULT_STYLE = {
   loop: false,              // مقطع بيتكرر من غير ما يبان القطع
   // 🪶 ماسك (الخلفية جوه شكل) + 🐜 هوك أول الفيديو
   mask: '', maskBg: 'white', maskEdge: 'soft', maskSize: 92,
-  handSheet: '', handSheetSize: 46, // 📄 ورقة للكتابة بخط اليد (اختياري)
+  handSheet: '', handSheetSize: 46, handPace: 'sync', // ✍️ سرعة القلم: sync مع الصوت | calm هادية ثابتة
+  // 📄 ورقة للكتابة بخط اليد (اختياري)
   hook: '', hookSecs: 3, hookScale: 100,
 };
 
