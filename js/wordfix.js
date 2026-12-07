@@ -24,6 +24,11 @@ export function sayVariants(text) {
     out.push(['همزة لوحدها (ءُ)', map(w => w.replace(hamzaU, '$1ءُ'))]);
     out.push(['ألف بضمة (اُ)', map(w => w.replace(hamzaU, '$1اُ'))]);
   }
+  // ElevenLabs كتير بيتجاهل الضمة/الكسرة في الكلمات النادرة (الزُّطّ ← «الزَّط»): نمدّ الحركة بحرف (و / ي) فيضطر ينطقها
+  // (الكتابة دي للصوت بس — والمدّ بيبقى أطول شوية من الضمة العادية)
+  const longV = (w, mark, ch) => w.replace(new RegExp(`([\u0628-\u064A])(\u0651?)${mark}(\u0651?)(?![\u0648\u064A\u0627])`, 'g'), `$1$2${mark}$3${ch}`);
+  const uLong = map(w => longV(w, '\u064F', 'و'));
+  if (uLong !== t) out.push(['مدّ الضمة بواو (زُوط)', uLong]);
   // الضمة على أول حرف بس (من غير باقي التشكيل) — ساعات التشكيل الكامل بيلخبط الموديل
   const firstOnly = map(w => { const b = w.replace(M, ''); const m = /^([وفب]?)(.)([\u064F\u0650])/.exec(w.replace(/^([وفب])\u064E/, '$1')); return m ? b.replace(/^([وفب]?)(.)/, `$1$2${m[3]}`) : b; });
   if (firstOnly !== t) out.push(['حركة أول حرف بس', firstOnly]);
@@ -193,6 +198,7 @@ export function openWordFix(opts) {
       <input type="text" data-x="say" placeholder="النطق الصح للحتة دي (بتشكيل)" dir="rtl">
       <select data-x="prov">${providers.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select>
       <button class="btn primary" data-x="gen" type="button">🔁 ولّد الحتة دي بس</button>
+      <button class="btn" data-x="rec" type="button" title="لو المولّد مصمم يقولها غلط: سجّل الكلمة بصوتك من المايك وتتركّب مكانها">🎙️ سجّلها بصوتك</button>
     </div>
     <div class="wf-row wf-vars" data-x="vars"></div>
     <div class="wf-row"><label class="check"><input type="checkbox" data-x="ctx" checked> 🔗 ولّدها في سياق الجملة (بنبرة وعلو الكلام العادي — أنصح بيها)</label>
@@ -345,6 +351,28 @@ export function openWordFix(opts) {
     } catch (e) { status('❌ ' + (e.message || e)); } finally { btn.disabled = false; ui(); }
   };
   q('playNew').onclick = playPatched;
+  // 🎙️ تسجيل الكلمة بصوتك (أضمن حل لما المولّد يتجاهل التشكيل) — بيتظبط علوها على الكلام اللي حواليها زي أي نسخة
+  let rec = null;
+  q('rec').onclick = async () => {
+    if (rec) { rec.stop(); return; }
+    if (selA < 0) { status('دوس على الكلمة الأول.'); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const chunks = []; rec = new MediaRecorder(stream);
+      rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+      rec.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop()); rec = null; q('rec').textContent = '🎙️ سجّلها بصوتك';
+        try {
+          const raw = await conform(await decode(await new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' }).arrayBuffer()), work);
+          takes.push({ buf: trimEdges(raw), prov: 'صوتك 🎙️', gain: 1 }); take = takes.length - 1;
+          renderTakes(); ui(); playPatched();
+          status('اسمعها في الجملة. لو علوها مختلف ظبّطه بـ 🔉/🔊، ولو عجبتك «✅ اعتمد التصليح ده».');
+        } catch (e) { status('❌ ' + (e.message || e)); }
+      };
+      rec.start(); q('rec').textContent = '⏹ وقّف التسجيل';
+      status(`🔴 بيسجّل… قول «${q('say').value.trim() || words[selA]?.text}» بنفس نبرتك العادية، ودوس «⏹ وقّف التسجيل».`);
+    } catch (e) { status('❌ مقدرتش أفتح المايك: ' + (e.message || e)); }
+  };
   const vol = d => { const t = takes[take]; if (!t) return; t.gain = Math.min(2.5, Math.max(0.3, (t.gain || 1) * d)); q('vPct').textContent = `${Math.round(t.gain * 100)}٪`; playPatched(); };
   q('vDown').onclick = () => vol(0.85); q('vUp').onclick = () => vol(1.18);
   q('accept').onclick = () => {
