@@ -160,6 +160,78 @@ function quietest(b, t0, t1, fallback) {
   for (let i = a; i <= z; i += Math.round(hop / 2)) { let e = 0; for (let j = i; j < i + hop; j += 2) e += d[j] * d[j]; if (e < bv) { bv = e; best = (i + hop / 2) / sr; } }
   return Math.max(0, Math.min(b.duration, best));
 }
+
+// ===== 🎚️ مطابقة النسخة الجديدة بالكلام اللي حواليها: الطبقة (Pitch) + اللون (باس/وسط/حدة) + صدى خفيف =====
+// طبقة الصوت الأساسية (F0) بالـ autocorrelation على الأجزاء اللي فيها كلام — بيرجّع الوسيط بالهرتز أو 0
+export function medianF0(b, t0 = 0, t1 = b.duration) {
+  const d = b.getChannelData(0), sr = b.sampleRate, win = Math.round(sr * 0.04), hop = Math.round(sr * 0.02);
+  const minL = Math.floor(sr / 400), maxL = Math.ceil(sr / 70);
+  const a = Math.max(0, Math.floor(t0 * sr)), z = Math.min(d.length - win - maxL, Math.floor(t1 * sr));
+  const out = [];
+  for (let i = a; i < z; i += hop) {
+    let e = 0; for (let j = 0; j < win; j++) e += d[i + j] * d[i + j];
+    if (e / win < 1e-4) continue;
+    let best = 0, bl = 0;
+    for (let L = minL; L <= maxL; L += 1) { let c = 0; for (let j = 0; j < win; j += 2) c += d[i + j] * d[i + j + L]; if (c > best) { best = c; bl = L; } }
+    if (bl && best / e > 0.35) out.push(sr / bl);
+  }
+  if (out.length < 3) return 0;
+  out.sort((x, y) => x - y);
+  return out[Math.floor(out.length / 2)];
+}
+// طاقة ٣ نطاقات (تحت ٣٠٠ / ٣٠٠–٣٠٠٠ / فوق ٣٠٠٠) عن طريق فلاتر
+async function bands(b, t0 = 0, t1 = b.duration) {
+  const seg = slice(b, Math.max(0, t0), Math.min(b.duration, t1));
+  const res = [];
+  for (const [type, f] of [['lowpass', 300], ['bandpass', 1000], ['highpass', 3000]]) {
+    const oc = new OfflineAudioContext(1, seg.length, seg.sampleRate);
+    const src = oc.createBufferSource(); src.buffer = seg;
+    const fl = oc.createBiquadFilter(); fl.type = type; fl.frequency.value = f; if (type === 'bandpass') fl.Q.value = 0.5;
+    src.connect(fl).connect(oc.destination); src.start();
+    const r = await oc.startRendering(); const x = r.getChannelData(0);
+    let e = 0; for (let i = 0; i < x.length; i += 2) e += x[i] * x[i];
+    res.push(Math.sqrt(e / (x.length / 2)) + 1e-6);
+  }
+  return res;
+}
+// صدى قصير متولّد (أوضة/مسجد صغير)
+function impulse(ctx, secs = 0.9, decay = 3) {
+  const n = Math.round(ctx.sampleRate * secs), ir = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay); }
+  return ir;
+}
+export async function matchTone(take, orig, a, b, { pitch = true, eq = true, reverb = 0 } = {}) {
+  const c0 = Math.max(0, a - 2), c1 = Math.min(orig.duration, b + 2);
+  // الطبقة: نقرّب الـ F0 بتاع النسخة للكلام اللي حواليها (من غير ما نغيّر أكتر من ±٢٥٪)
+  let rate = 1;
+  if (pitch) {
+    const fo = medianF0(orig, c0, a) || medianF0(orig, b, c1), ft = medianF0(take);
+    if (fo && ft) rate = Math.min(1.25, Math.max(0.8, fo / ft));
+    if (Math.abs(rate - 1) < 0.03) rate = 1;
+  }
+  let g = [0, 0, 0];
+  if (eq) {
+    const [bo, bt] = await Promise.all([bands(orig, c0, c1), bands(take)]);
+    const ro = bo.map(x => x / bo[1]), rt = bt.map(x => x / bt[1]);
+    g = [0, 1, 2].map(i => i === 1 ? 0 : Math.max(-9, Math.min(9, 20 * Math.log10(ro[i] / rt[i]))));
+  }
+  if (rate === 1 && !eq && !reverb) return take;
+  const len = Math.ceil(take.length / rate) + (reverb ? Math.round(take.sampleRate * 0.4) : 0);
+  const oc = new OfflineAudioContext(take.numberOfChannels, len, take.sampleRate);
+  const src = oc.createBufferSource(); src.buffer = take; src.playbackRate.value = rate;
+  const lo = oc.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 300; lo.gain.value = g[0];
+  const hi = oc.createBiquadFilter(); hi.type = 'highshelf'; hi.frequency.value = 3000; hi.gain.value = g[2];
+  src.connect(lo).connect(hi);
+  hi.connect(oc.destination);
+  if (reverb > 0) {
+    const cv = oc.createConvolver(); cv.buffer = impulse(oc, 0.6 + reverb * 1.4, 3);
+    const wet = oc.createGain(); wet.gain.value = reverb * 0.5;
+    hi.connect(cv).connect(wet).connect(oc.destination);
+  }
+  src.start();
+  return oc.startRendering();
+}
+
 const rms = (b, t0 = 0, t1 = b.duration) => {
   const d = b.getChannelData(0), a = Math.floor(t0 * b.sampleRate), z = Math.min(d.length, Math.floor(t1 * b.sampleRate));
   let s = 0, n = 0; for (let i = a; i < z; i += 2) { if (Math.abs(d[i]) > 0.003) { s += d[i] * d[i]; n++; } }
@@ -238,6 +310,8 @@ export function openWordFix(opts) {
       ${providers.some(p => p.convert) ? '<label class="check" title="بيبعت تسجيلك لـ ElevenLabs ويرجّعه بنفس نطقك ونبرتك بس بصوت الـ voice بتاعك هناك — فمايبانش فرق في الصوت"><input type="checkbox" data-x="recConv" checked> 🔄 حوّل تسجيلي لصوت ElevenLabs</label>' : ''}
     </div>
     <div class="wf-row wf-vars" data-x="vars"></div>
+    <div class="wf-row"><label class="check" title="بيقرّب طبقة الصوت ولونه (الباس والحدة) للكلام اللي حواليها — مهم مع التسجيل بصوتك"><input type="checkbox" data-x="tone" checked> 🎚️ طابق الطبقة واللون مع الكلام اللي حواليها</label>
+      <label>صدى <input type="range" data-x="verb" min="0" max="1" step="0.05" value="0" style="width:90px"></label></div>
     <div class="wf-row"><label class="check"><input type="checkbox" data-x="ctx" checked> 🔗 ابعت الجملة اللي حواليها كسياق (مابتتنطقش — بس بتخلّي النبرة طبيعية)</label>
       <span>علو النسخة: <button class="btn icon" data-x="vDown" type="button" title="أوطى">🔉</button><button class="btn icon" data-x="vUp" type="button" title="أعلى">🔊</button> <span data-x="vPct"></span></span></div>
     <p class="wf-hint" data-x="provNote"></p>
@@ -364,12 +438,17 @@ export function openWordFix(opts) {
 
   // 🔗 السياق: ٣ كلمات قبل و٣ بعد — بيتبعتوا للمولّد كمعلومة عن الجملة (ElevenLabs previous_text/next_text)، مش بيتنطقوا
   const ctxWords = () => ({ prev: words.slice(Math.max(0, selA - 3), selA).map(w => w.text).join(' '), next: words.slice(selB + 1, selB + 4).map(w => w.text).join(' ') });
+  const fitTone = async b => {
+    const on = q('tone').checked, verb = Number(q('verb').value) || 0;
+    if (!on && !verb) return b;
+    try { return await matchTone(b, work, A, B, { pitch: on, eq: on, reverb: verb }); } catch { return b; }
+  };
   const makeTake = async (p, say, label) => {
     // بيتنطق النص اللي في الخانة بس (مفيش قص من جملة أطول — ده اللي كان بيطلّع حروف زيادة ومكررة)،
     // والسياق بيتبعت معلومة للمولّد لو العلامة متعلّمة
     const c = q('ctx').checked ? ctxWords() : null;
     const raw = await conform(await decode(await (await p.speak(say, c)).arrayBuffer()), work);
-    takes.push({ buf: trimEdges(raw), prov: label, gain: 1 }); take = takes.length - 1;
+    takes.push({ buf: await fitTone(trimEdges(raw)), prov: label, gain: 1 }); take = takes.length - 1;
   };
   const patched = () => takes[take] && splice(work, takes[take].buf, A, B, takes[take].gain || 1);
   const playPatched = () => { const p = patched(); if (!p) return; const len = takes[take].buf.duration; play(Math.max(0, A - 1.5), Math.min(p.duration, A + len + 1.2), p); };
@@ -412,7 +491,7 @@ export function openWordFix(opts) {
             catch (e) { status('⚠️ التحويل مانفعش (' + (e.message || e) + ') — حطيت تسجيلك زي ما هو.'); }
           }
           const raw = await conform(await decode(await blob.arrayBuffer()), work);
-          takes.push({ buf: trimEdges(raw), prov: label, gain: 1 }); take = takes.length - 1;
+          takes.push({ buf: await fitTone(trimEdges(raw)), prov: label, gain: 1 }); take = takes.length - 1;
           renderTakes(); ui(); playPatched();
           status('اسمعها في الجملة. لو علوها مختلف ظبّطه بـ 🔉/🔊، ولو عجبتك «✅ اعتمد التصليح ده».');
         } catch (e) { status('❌ ' + (e.message || e)); }
