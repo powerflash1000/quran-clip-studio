@@ -2059,7 +2059,7 @@ function hadithBlockEl(b, i) {
     el('audio-preview').hidden = !au?.url;
     el('audioTools').hidden = !au;
     act('regen').hidden = !['ai', 'gtts'].includes(au?.kind);
-    if (act('wordFix')) act('wordFix').hidden = !['ai', 'gtts'].includes(au?.kind);
+    if (act('wordFix')) act('wordFix').hidden = !au?.buffer; // ✏️ صلّح كلمة: مع أي صوت (مولّد أو مرفوع أو من المكتبة)
     if (au?.url && el('audio-preview').src !== au.url) el('audio-preview').src = au.url;
   };
 
@@ -2762,7 +2762,7 @@ function zikrBlockEl(b, i) {
     el('audio-preview').hidden = !au?.url;
     el('audioTools').hidden = !au;
     act('regen').hidden = !['ai', 'gtts'].includes(au?.kind);
-    if (act('wordFix')) act('wordFix').hidden = !['ai', 'gtts'].includes(au?.kind);
+    if (act('wordFix')) act('wordFix').hidden = !au?.buffer; // ✏️ صلّح كلمة: مع أي صوت (مولّد أو مرفوع أو من المكتبة)
     if (au?.url && el('audio-preview').src !== au.url) el('audio-preview').src = au.url;
   };
   fillItems();
