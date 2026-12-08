@@ -253,3 +253,4 @@ Speech dialog review: `SP.unmatchedWords(it)` flags heard words not found in the
 - (20261208e) «✏️ صلّح كلمة» button now shows for ANY card audio (uploaded/library too), not only freshly generated ElevenLabs/Gemini audio — it was hidden when the user re-uploaded their fixed WAV.
 - Word fix: volume / pitch / «هدّيها» now work on the original word itself when nothing was generated (auto-creates a «الأصلية 🎛️» take); playback buttons are labelled «الأصلي» (before) vs «بعد التعديل» (after, in sentence or alone); soften is stronger with a gentler onset.
 - Card audio: «🔄 حوّله لصوتي (ElevenLabs)» converts the card's Gemini/uploaded audio to the chosen ElevenLabs voice via speech-to-speech (keeps words, tashkeel, timing); saved to the library as a new clip.
+- Word fix: «🔄 حوّل النسخة دي لصوتي (ElevenLabs)» converts the selected take (e.g. a Gemini word with correct tashkeel) to the ElevenLabs voice via speech-to-speech, as a new take.

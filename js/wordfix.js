@@ -131,6 +131,14 @@ export function estimateWords(buffer, text) {
 }
 
 // ===== أدوات صوت =====
+function toWav(b) { // WAV 16-bit mono (مستقل عن باقي البرنامج)
+  const d = b.getChannelData(0), n = d.length, v = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, b.sampleRate, true); v.setUint32(28, b.sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i])) * 0x7fff, true);
+  return new Blob([v.buffer], { type: 'audio/wav' });
+}
 function copyBuf(b) {
   const o = new AudioBuffer({ length: b.length, numberOfChannels: b.numberOfChannels, sampleRate: b.sampleRate });
   for (let c = 0; c < b.numberOfChannels; c++) o.copyToChannel(b.getChannelData(c), c);
@@ -329,6 +337,7 @@ export function openWordFix(opts) {
       <button class="btn primary" data-x="playNew" type="button" disabled>▶ اسمع بعد التعديل (في الجملة)</button>
       <button class="btn" data-x="playNewSel" type="button" disabled>▶ الكلمة بعد التعديل لوحدها</button>
       <button class="btn primary" data-x="accept" type="button" disabled>✅ اعتمد التصليح ده</button>
+      ${providers.some(p => p.convert) ? '<button class="btn" data-x="convTake" type="button" disabled title="مثلًا: ولّدت الكلمة بـ Gemini علشان التشكيل الصح ← دي بتحوّلها لصوتك في ElevenLabs بنفس النطق">🔄 حوّل النسخة دي لصوتي (ElevenLabs)</button>' : ''}
     </div>
     <p class="wf-hint" data-x="status"></p>
     <div class="wf-row" style="border-top:1px solid var(--line,#ddd);padding-top:.6rem">
@@ -387,6 +396,7 @@ export function openWordFix(opts) {
     const on = selA >= 0;
     for (const k of ['playCtx', 'playSel', 'gen']) q(k).disabled = !on;
     q('playNew').disabled = q('playNewSel').disabled = q('accept').disabled = take < 0;
+    if (q('convTake')) q('convTake').disabled = take < 0;
     q('save').disabled = !changed;
     const p = providers.find(x => x.id === q('prov').value);
     q('gen').textContent = `🔁 ولّد الحتة دي بس${on && p ? ` (${q('say').value.length} حرف)` : ''}`;
@@ -543,6 +553,18 @@ export function openWordFix(opts) {
   q('soft').onchange = async () => { const t = ensureTake(); if (!t) return; await reshape(t); renderTakes(); ui(); playPatched(); };
   const vol = d => { const t = ensureTake(); if (!t) return; t.gain = Math.min(2.5, Math.max(0.3, (t.gain || 1) * d)); renderTakes(); ui(); playPatched(); };
   q('vDown').onclick = () => vol(0.85); q('vUp').onclick = () => vol(1.18);
+  // 🔄 النسخة المختارة (Gemini أو تسجيل أو الأصلية) ← صوتك في ElevenLabs (speech-to-speech: النطق زي ما هو، الصوت بس اللي بيتغيّر)
+  if (q('convTake')) q('convTake').onclick = async () => {
+    const t = takes[take], conv = providers.find(p => p.convert); if (!t || !conv) return;
+    const btn = q('convTake'); btn.disabled = true; status('🔄 بيحوّل النسخة لصوتك في ElevenLabs…');
+    try {
+      const blob = await conv.convert(toWav(t.base || t.buf));
+      const raw = await conform(await decode(await blob.arrayBuffer()), work);
+      takes.push({ buf: await fitTone(trimEdges(raw)), prov: `${t.prov} ← صوتك 🔄`, gain: t.gain || 1 }); take = takes.length - 1;
+      renderTakes(); ui(); playPatched();
+      status('✅ اتحوّلت لصوتك. اسمعها في الجملة، ولو تمام دوس «✅ اعتمد التصليح ده».');
+    } catch (e) { status('❌ ' + (e.message || e)); } finally { ui(); }
+  };
   q('accept').onclick = () => {
     const p = patched(); if (!p) return;
     const len = takes[take].buf.duration, delta = len - (B - A);
