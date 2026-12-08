@@ -2060,6 +2060,7 @@ function hadithBlockEl(b, i) {
     el('audioTools').hidden = !au;
     act('regen').hidden = !['ai', 'gtts'].includes(au?.kind);
     if (act('wordFix')) act('wordFix').hidden = !au?.buffer; // ✏️ صلّح كلمة: مع أي صوت (مولّد أو مرفوع أو من المكتبة)
+    if (act('toMyVoice')) act('toMyVoice').hidden = !au?.buffer || au.kind === 'ai'; // 🔄 حوّله لصوتي: صوت Gemini/مرفوع ← صوتك في ElevenLabs
     if (au?.url && el('audio-preview').src !== au.url) el('audio-preview').src = au.url;
   };
 
@@ -2387,6 +2388,24 @@ function wireAudioControls(li, b, sync) {
         useAudio(kind, buf, au.name || (kind === 'gtts' ? 'Gemini' : 'ElevenLabs'), blob, id, '✅ اتحفظ الصوت المصلّح واتحط في الكارت (والنسخة القديمة لسه في 📚 المكتبة).');
       },
     });
+  };
+  // 🔄 حوّله لصوتي: Gemini بيقرا التشكيل صح ← ElevenLabs speech-to-speech بيغيّر الصوت بس (الكلام والتشكيل والإيقاع زي ما هم)
+  if (act('toMyVoice')) act('toMyVoice').onclick = async () => {
+    const au = hadithAudio.get(b.id);
+    if (!au?.buffer) return;
+    const voiceId = f('elVoice').value || getSettings().elevenVoiceId;
+    if (!EL.hasKey() || !voiceId) { alert(EL.hasKey() ? 'اختار صوتك من قايمة أصوات ElevenLabs في الكارت الأول.' : 'حط مفتاح ElevenLabs الأول من ⚙️ الإعدادات ← ElevenLabs.'); return; }
+    const mins = au.buffer.duration / 60;
+    if (!confirm(`هيتبعت الصوت (${au.buffer.duration.toFixed(0)} ثانية) لـ ElevenLabs يرجّعه بصوت «${elVoices.find(v => v.id === voiceId)?.name || 'صوتك'}».\nالتحويل بيتخصم بالدقيقة (تقريبًا ${Math.ceil(mins * 1000)} كريديت).\n\nالكلام والتشكيل والوقفات بيفضلوا زي الأصلي — اللي بيتغيّر هو الصوت نفسه.\nتكمل؟`)) return;
+    const btn = act('toMyVoice'); const label = btn.textContent;
+    btn.disabled = true; btn.textContent = '⏳ بيحوّل…';
+    try {
+      const blob = await EL.voiceChange(bufferToWavBlob(au.buffer), voiceId, perfOf());
+      const buffer = await decode(await blob.arrayBuffer());
+      const name = `🔄 ${au.name || 'صوت'} ← ${elVoices.find(v => v.id === voiceId)?.name || 'صوتي'}`;
+      const id = await AL.addClip({ name, kind: 'ai', text: EL.prepareText(b.text || ''), voice: `sts:${voiceId}:${Date.now()}`, dur: buffer.duration, blob });
+      useAudio('ai', trimSilence(buffer), name, blob, id, '✅ اتحوّل لصوتك واتحفظ في 📚 المكتبة (والأصلي لسه هناك). اسمعه كله واتأكد من النطق قبل التصدير، ولو كلمة باظت استخدم «✏️ صلّح كلمة».');
+    } catch (e) { showError(e); } finally { btn.disabled = false; btn.textContent = label; }
   };
   act('audioDel').onclick = () => {
     if (!confirm('تحذف الصوت ده؟')) return;
@@ -2763,6 +2782,7 @@ function zikrBlockEl(b, i) {
     el('audioTools').hidden = !au;
     act('regen').hidden = !['ai', 'gtts'].includes(au?.kind);
     if (act('wordFix')) act('wordFix').hidden = !au?.buffer; // ✏️ صلّح كلمة: مع أي صوت (مولّد أو مرفوع أو من المكتبة)
+    if (act('toMyVoice')) act('toMyVoice').hidden = !au?.buffer || au.kind === 'ai'; // 🔄 حوّله لصوتي
     if (au?.url && el('audio-preview').src !== au.url) el('audio-preview').src = au.url;
   };
   fillItems();
