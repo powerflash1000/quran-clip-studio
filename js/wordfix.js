@@ -320,7 +320,9 @@ export function openWordFix(opts) {
     <div class="wf-row"><label class="check" title="بيقرّب طبقة الصوت ولونه (الباس والحدة) للكلام اللي حواليها — مهم مع التسجيل بصوتك"><input type="checkbox" data-x="tone" checked> 🎚️ طابق الطبقة واللون مع الكلام اللي حواليها</label>
       <label>صدى <input type="range" data-x="verb" min="0" max="1" step="0.05" value="0" style="width:90px"></label></div>
     <div class="wf-row"><label class="check"><input type="checkbox" data-x="ctx" checked> 🔗 ابعت الجملة اللي حواليها كسياق (مابتتنطقش — بس بتخلّي النبرة طبيعية)</label>
-      <span>علو النسخة: <button class="btn icon" data-x="vDown" type="button" title="أوطى">🔉</button><button class="btn icon" data-x="vUp" type="button" title="أعلى">🔊</button> <span data-x="vPct"></span></span></div>
+      <span>علو النسخة: <button class="btn icon" data-x="vDown" type="button" title="أوطى">🔉</button><button class="btn icon" data-x="vUp" type="button" title="أعلى">🔊</button> <span data-x="vPct"></span></span>
+      <span>طبقة الصوت: <button class="btn icon" data-x="pDown" type="button" title="أتخن / أوطى طبقة (نص درجة)">⬇️</button><button class="btn icon" data-x="pUp" type="button" title="أرفع / أعلى طبقة (نص درجة)">⬆️</button> <span data-x="pVal"></span></span>
+      <label class="check" title="بيهدّي الكلمة لو طالعة بحماس أو بقوة: بيقلّل الفرق بين الأعلى والأوطى فيها ويهدّي أولها"><input type="checkbox" data-x="soft"> 🪶 هدّيها</label></div>
     <p class="wf-hint" data-x="provNote"></p>
     <div class="wf-takes" data-x="takes"></div>
     <div class="wf-row">
@@ -439,6 +441,7 @@ export function openWordFix(opts) {
   // التوليد: الحتة بس، وكل نسخة بتتحفظ تختار منها
   const renderTakes = () => {
     q('vPct').textContent = takes[take] ? `${Math.round((takes[take].gain || 1) * 100)}٪` : '';
+    q('pVal').textContent = takes[take] ? `${(takes[take].semi || 0) > 0 ? '+' : ''}${(takes[take].semi || 0)}` : '';
     q('takes').innerHTML = takes.map((t, i) => `<button class="btn${i === take ? ' on' : ''}" data-t="${i}" type="button">▶ نسخة ${i + 1} — ${t.prov}</button>`).join('');
     q('takes').querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { take = +b.dataset.t; renderTakes(); ui(); playPatched(); }; });
   };
@@ -507,6 +510,25 @@ export function openWordFix(opts) {
       status(`🔴 بيسجّل… قول «${q('say').value.trim() || words[selA]?.text}» بنفس نبرتك العادية، ودوس «⏹ وقّف التسجيل».`);
     } catch (e) { status('❌ مقدرتش أفتح المايك: ' + (e.message || e)); }
   };
+  // 🎵 الطبقة يدوي: نص درجة كل دوسة (الكلمة بتطول/تقصر سنة صغيرة معاها) — بتتحسب من النسخة الأصلية كل مرة
+  const reshape = async t => {
+    const base = t.base || (t.base = t.buf);
+    const rate = Math.pow(2, (t.semi || 0) / 12), soft = q('soft').checked;
+    if (rate === 1 && !soft) { t.buf = base; return; }
+    const oc = new OfflineAudioContext(base.numberOfChannels, Math.ceil(base.length / rate) + 64, base.sampleRate);
+    const src = oc.createBufferSource(); src.buffer = base; src.playbackRate.value = rate;
+    let node = src;
+    if (soft) {
+      const comp = oc.createDynamicsCompressor(); comp.threshold.value = -26; comp.ratio.value = 4; comp.attack.value = 0.01; comp.release.value = 0.15; comp.knee.value = 12;
+      const lp = oc.createBiquadFilter(); lp.type = 'highshelf'; lp.frequency.value = 3500; lp.gain.value = -3;
+      node.connect(comp); comp.connect(lp); node = lp;
+    }
+    node.connect(oc.destination); src.start();
+    t.buf = trimEdges(await oc.startRendering());
+  };
+  const pitch = async d => { const t = takes[take]; if (!t) return; t.semi = Math.max(-6, Math.min(6, (t.semi || 0) + d)); await reshape(t); renderTakes(); ui(); playPatched(); };
+  q('pDown').onclick = () => pitch(-0.5); q('pUp').onclick = () => pitch(0.5);
+  q('soft').onchange = async () => { const t = takes[take]; if (!t) return; await reshape(t); playPatched(); };
   const vol = d => { const t = takes[take]; if (!t) return; t.gain = Math.min(2.5, Math.max(0.3, (t.gain || 1) * d)); q('vPct').textContent = `${Math.round(t.gain * 100)}٪`; playPatched(); };
   q('vDown').onclick = () => vol(0.85); q('vUp').onclick = () => vol(1.18);
   q('accept').onclick = () => {
