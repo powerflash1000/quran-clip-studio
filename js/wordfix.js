@@ -302,8 +302,8 @@ export function openWordFix(opts) {
     <div class="wf-words" data-x="words"></div>
     <canvas class="wf-cv" data-x="cv" height="110"></canvas>
     <div class="wf-row">
-      <button class="btn" data-x="playCtx" type="button">▶ اسمعها في الجملة</button>
-      <button class="btn" data-x="playSel" type="button">▶ الكلمة لوحدها</button>
+      <button class="btn" data-x="playCtx" type="button" title="الصوت الأصلي قبل أي تعديل">▶ الأصلي في الجملة</button>
+      <button class="btn" data-x="playSel" type="button" title="الكلمة الأصلية قبل أي تعديل">▶ الأصلي لوحده</button>
       <span>من <span class="wf-t" data-x="ta"></span> لـ <span class="wf-t" data-x="tb"></span></span>
       <span>البداية <button class="btn icon" data-n="A,-0.05" type="button" title="البداية لورا شوية">−</button><button class="btn icon" data-n="A,0.05" type="button" title="البداية لقدام شوية">+</button></span>
       <span>النهاية <button class="btn icon" data-n="B,-0.05" type="button" title="النهاية لورا شوية">−</button><button class="btn icon" data-n="B,0.05" type="button" title="النهاية لقدام شوية">+</button></span>
@@ -326,7 +326,8 @@ export function openWordFix(opts) {
     <p class="wf-hint" data-x="provNote"></p>
     <div class="wf-takes" data-x="takes"></div>
     <div class="wf-row">
-      <button class="btn" data-x="playNew" type="button" disabled>▶ اسمع بعد التصليح</button>
+      <button class="btn primary" data-x="playNew" type="button" disabled>▶ اسمع بعد التعديل (في الجملة)</button>
+      <button class="btn" data-x="playNewSel" type="button" disabled>▶ الكلمة بعد التعديل لوحدها</button>
       <button class="btn primary" data-x="accept" type="button" disabled>✅ اعتمد التصليح ده</button>
     </div>
     <p class="wf-hint" data-x="status"></p>
@@ -385,7 +386,7 @@ export function openWordFix(opts) {
     q('ta').textContent = fmt(A); q('tb').textContent = fmt(B);
     const on = selA >= 0;
     for (const k of ['playCtx', 'playSel', 'gen']) q(k).disabled = !on;
-    q('playNew').disabled = q('accept').disabled = take < 0;
+    q('playNew').disabled = q('playNewSel').disabled = q('accept').disabled = take < 0;
     q('save').disabled = !changed;
     const p = providers.find(x => x.id === q('prov').value);
     q('gen').textContent = `🔁 ولّد الحتة دي بس${on && p ? ` (${q('say').value.length} حرف)` : ''}`;
@@ -473,6 +474,7 @@ export function openWordFix(opts) {
     } catch (e) { status('❌ ' + (e.message || e)); } finally { btn.disabled = false; ui(); }
   };
   q('playNew').onclick = playPatched;
+  q('playNewSel').onclick = () => { const t = takes[take]; if (!t) return; const p = patched(); play(A, A + t.buf.duration, p); };
   // 🔤 النطق بحروف إنجليزي: تكتب الصوت زي ما إنت عايز تسمعه (az-zutt، ruh-maa'…) والمولّد بيقراه كده
   q('latin').onclick = () => {
     const cur = q('say').value.trim(); if (!cur) return;
@@ -519,17 +521,27 @@ export function openWordFix(opts) {
     const src = oc.createBufferSource(); src.buffer = base; src.playbackRate.value = rate;
     let node = src;
     if (soft) {
-      const comp = oc.createDynamicsCompressor(); comp.threshold.value = -26; comp.ratio.value = 4; comp.attack.value = 0.01; comp.release.value = 0.15; comp.knee.value = 12;
-      const lp = oc.createBiquadFilter(); lp.type = 'highshelf'; lp.frequency.value = 3500; lp.gain.value = -3;
-      node.connect(comp); comp.connect(lp); node = lp;
+      const comp = oc.createDynamicsCompressor(); comp.threshold.value = -34; comp.ratio.value = 6; comp.attack.value = 0.004; comp.release.value = 0.12; comp.knee.value = 10;
+      const lp = oc.createBiquadFilter(); lp.type = 'highshelf'; lp.frequency.value = 3000; lp.gain.value = -5;
+      const ease = oc.createGain(); const d = base.duration / rate;
+      ease.gain.setValueAtTime(0.5, 0); ease.gain.linearRampToValueAtTime(1, Math.min(0.12, d * 0.3)); // أولها أهدى
+      node.connect(comp); comp.connect(lp); lp.connect(ease); node = ease;
     }
     node.connect(oc.destination); src.start();
     t.buf = trimEdges(await oc.startRendering());
   };
-  const pitch = async d => { const t = takes[take]; if (!t) return; t.semi = Math.max(-6, Math.min(6, (t.semi || 0) + d)); await reshape(t); renderTakes(); ui(); playPatched(); };
+  // لو مفيش نسخة متولّدة: التعديل (العلو/الطبقة/هدّيها) بيشتغل على الكلمة الأصلية نفسها
+  const ensureTake = () => {
+    if (takes[take]) return takes[take];
+    if (selA < 0) { status('دوس على الكلمة الأول.'); return null; }
+    takes.push({ buf: slice(work, A, B), prov: 'الأصلية 🎛️', gain: 1 }); take = takes.length - 1;
+    status('🎛️ بتعدّل الكلمة الأصلية نفسها (من غير توليد). اللي بتسمعه دلوقتي هو بعد التعديل — ولو عجبك دوس «✅ اعتمد التصليح ده». «▶ الأصلي» بيسمّعك قبل التعديل للمقارنة.');
+    return takes[take];
+  };
+  const pitch = async d => { const t = ensureTake(); if (!t) return; t.semi = Math.max(-6, Math.min(6, (t.semi || 0) + d)); await reshape(t); renderTakes(); ui(); playPatched(); };
   q('pDown').onclick = () => pitch(-0.5); q('pUp').onclick = () => pitch(0.5);
-  q('soft').onchange = async () => { const t = takes[take]; if (!t) return; await reshape(t); playPatched(); };
-  const vol = d => { const t = takes[take]; if (!t) return; t.gain = Math.min(2.5, Math.max(0.3, (t.gain || 1) * d)); q('vPct').textContent = `${Math.round(t.gain * 100)}٪`; playPatched(); };
+  q('soft').onchange = async () => { const t = ensureTake(); if (!t) return; await reshape(t); renderTakes(); ui(); playPatched(); };
+  const vol = d => { const t = ensureTake(); if (!t) return; t.gain = Math.min(2.5, Math.max(0.3, (t.gain || 1) * d)); renderTakes(); ui(); playPatched(); };
   q('vDown').onclick = () => vol(0.85); q('vUp').onclick = () => vol(1.18);
   q('accept').onclick = () => {
     const p = patched(); if (!p) return;
