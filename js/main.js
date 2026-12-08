@@ -2369,7 +2369,7 @@ function wireAudioControls(li, b, sync) {
     if (EL.hasKey() && elVoice) providers.push({
       id: 'ai', name: `ElevenLabs — ${elVoices.find(v => v.id === elVoice)?.name || 'صوتك'}`,
       note: kind === 'gtts' ? '⚠️ الصوت الأصلي من Gemini — ElevenLabs هيطلع بصوت مختلف.' : 'نفس صوتك ونفس إعدادات الأداء — بيتخصم عدد حروف الحتة بس.',
-      speak: t => EL.speak(EL.prepareText(t), elVoice, perfOf()),
+      speak: (t, c) => EL.speak(EL.prepareText(t), elVoice, { ...perfOf(), previousText: c?.prev ? EL.prepareText(c.prev) : '', nextText: c?.next ? EL.prepareText(c.next) : '' }),
       convert: blob => EL.voiceChange(blob, elVoice, perfOf()), // 🎙️→🔄 تسجيلك بصوت ElevenLabs
     });
     if (GT.hasKey()) providers.push({

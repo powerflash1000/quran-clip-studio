@@ -68,6 +68,9 @@ export async function speak(text, voiceId = '', perf = {}) {
   const base = perf.stability ?? (em.tag ? 0.5 : 0.6);
   // v3 بيقبل الثبات 0 أو 0.5 أو 1 بس (Creative / Natural / Robust)
   const snap = x => [0, 0.5, 1].reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
+  // السياق (previous_text / next_text): الجملة اللي قبل الكلمة واللي بعدها بتتبعت «معلومة» بس — مش بتتنطق —
+  // فالكلمة بتطلع بنبرة الكلام العادي. لو الموديل مابيقبلهاش بنبعت من غيرها
+  let withCtx = !!(perf.previousText || perf.nextText);
   const send = (m, stability) => call(`/v1/text-to-speech/${encodeURIComponent(voiceId || elevenVoiceId)}?output_format=mp3_44100_128`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
@@ -75,10 +78,16 @@ export async function speak(text, voiceId = '', perf = {}) {
       text: em.tag ? `[${em.tag}] ${text}` : text,
       model_id: m,
       voice_settings: { stability, similarity_boost: 0.85, style: perf.style ?? 0, use_speaker_boost: true, speed: perf.speed ?? 1 },
+      ...(withCtx ? { previous_text: perf.previousText || undefined, next_text: perf.nextText || undefined } : {}),
     }),
   });
   let res = await send(model, model === 'eleven_v3' ? snap(base) : base);
   let msg = res.ok ? '' : await errorText(res);
+  if (!res.ok && withCtx && /previous_text|next_text|previous|context|not supported/i.test(msg)) {
+    withCtx = false;
+    res = await send(model, model === 'eleven_v3' ? snap(base) : base);
+    msg = res.ok ? '' : await errorText(res);
+  }
   // v4: لو رفض قيمة الثبات، نجرّب القيم الثابتة زي v3
   if (!res.ok && model.startsWith('eleven_v4') && /stabilit/i.test(msg)) {
     res = await send(model, snap(base));

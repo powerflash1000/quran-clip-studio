@@ -152,6 +152,14 @@ function trimEdges(b, pad = 0.03) {
   const p = Math.round(pad * b.sampleRate);
   return slice(b, Math.max(0, s - p) / b.sampleRate, Math.min(d.length, e + p) / b.sampleRate);
 }
+// أهدى لحظة (أقل طاقة في ١٠ ملّي) بين t0 و t1
+function quietest(b, t0, t1, fallback) {
+  const d = b.getChannelData(0), sr = b.sampleRate, hop = Math.round(sr * 0.01);
+  const a = Math.max(0, Math.floor(t0 * sr)), z = Math.min(d.length - hop, Math.floor(t1 * sr));
+  let best = fallback, bv = Infinity;
+  for (let i = a; i <= z; i += Math.round(hop / 2)) { let e = 0; for (let j = i; j < i + hop; j += 2) e += d[j] * d[j]; if (e < bv) { bv = e; best = (i + hop / 2) / sr; } }
+  return Math.max(0, Math.min(b.duration, best));
+}
 const rms = (b, t0 = 0, t1 = b.duration) => {
   const d = b.getChannelData(0), a = Math.floor(t0 * b.sampleRate), z = Math.min(d.length, Math.floor(t1 * b.sampleRate));
   let s = 0, n = 0; for (let i = a; i < z; i += 2) { if (Math.abs(d[i]) > 0.003) { s += d[i] * d[i]; n++; } }
@@ -230,7 +238,7 @@ export function openWordFix(opts) {
       ${providers.some(p => p.convert) ? '<label class="check" title="بيبعت تسجيلك لـ ElevenLabs ويرجّعه بنفس نطقك ونبرتك بس بصوت الـ voice بتاعك هناك — فمايبانش فرق في الصوت"><input type="checkbox" data-x="recConv" checked> 🔄 حوّل تسجيلي لصوت ElevenLabs</label>' : ''}
     </div>
     <div class="wf-row wf-vars" data-x="vars"></div>
-    <div class="wf-row"><label class="check"><input type="checkbox" data-x="ctx" checked> 🔗 ولّدها في سياق الجملة (بنبرة وعلو الكلام العادي — أنصح بيها)</label>
+    <div class="wf-row"><label class="check"><input type="checkbox" data-x="ctx" checked> 🔗 ابعت الجملة اللي حواليها كسياق (مابتتنطقش — بس بتخلّي النبرة طبيعية)</label>
       <span>علو النسخة: <button class="btn icon" data-x="vDown" type="button" title="أوطى">🔉</button><button class="btn icon" data-x="vUp" type="button" title="أعلى">🔊</button> <span data-x="vPct"></span></span></div>
     <p class="wf-hint" data-x="provNote"></p>
     <div class="wf-takes" data-x="takes"></div>
@@ -259,6 +267,8 @@ export function openWordFix(opts) {
     if (!Number.isFinite(i)) return;
     if (e.shiftKey && selA >= 0) { selA = Math.min(selA, i); selB = Math.max(selB, i); } else { selA = selB = i; }
     A = words[selA].start; B = words[selB].end;
+    // 🎯 الحدود على أهدى نقطة قريبة (السكتة بين الكلمتين) عشان مايفضلش حتة من الكلمة القديمة جنب الجديدة
+    A = quietest(work, A - 0.15, A + 0.04, A); B = quietest(work, B - 0.04, B + 0.15, B);
     q('say').value = words.slice(selA, selB + 1).map(w => w.text).join(' ');
     takes = []; take = -1;
     renderWords(); renderTakes(); ui(); renderVars();
@@ -352,20 +362,14 @@ export function openWordFix(opts) {
     q('takes').querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { take = +b.dataset.t; renderTakes(); ui(); playPatched(); }; });
   };
 
-  // 🔗 «في سياق الجملة»: بنولّد الكلمة ومعاها ٣ كلمات قبلها و٣ بعدها (فالنبرة والعلو بيطلعوا زي الكلام العادي، مش كلمة لوحدها بصوت عالي)،
-  // وبعدين بنقص الكلمة نفسها بس من النتيجة
+  // 🔗 السياق: ٣ كلمات قبل و٣ بعد — بيتبعتوا للمولّد كمعلومة عن الجملة (ElevenLabs previous_text/next_text)، مش بيتنطقوا
   const ctxWords = () => ({ prev: words.slice(Math.max(0, selA - 3), selA).map(w => w.text).join(' '), next: words.slice(selB + 1, selB + 4).map(w => w.text).join(' ') });
   const makeTake = async (p, say, label) => {
-    const useCtx = q('ctx').checked, c = ctxWords();
-    const full = useCtx ? [c.prev, say, c.next].filter(Boolean).join(' ') : say;
-    const raw = await conform(await decode(await (await p.speak(full, c)).arrayBuffer()), work);
-    let buf = raw;
-    if (useCtx && (c.prev || c.next)) {
-      const tok = t => String(t).split(/\s+/).filter(Boolean);
-      const ws = estimateWords(raw, full), i0 = tok(c.prev).length, i1 = i0 + tok(say).length - 1;
-      if (ws[i0] && ws[i1]) buf = slice(raw, Math.max(0, ws[i0].start - 0.03), Math.min(raw.duration, ws[i1].end + 0.04));
-    }
-    takes.push({ buf: trimEdges(buf), prov: label, gain: 1 }); take = takes.length - 1;
+    // بيتنطق النص اللي في الخانة بس (مفيش قص من جملة أطول — ده اللي كان بيطلّع حروف زيادة ومكررة)،
+    // والسياق بيتبعت معلومة للمولّد لو العلامة متعلّمة
+    const c = q('ctx').checked ? ctxWords() : null;
+    const raw = await conform(await decode(await (await p.speak(say, c)).arrayBuffer()), work);
+    takes.push({ buf: trimEdges(raw), prov: label, gain: 1 }); take = takes.length - 1;
   };
   const patched = () => takes[take] && splice(work, takes[take].buf, A, B, takes[take].gain || 1);
   const playPatched = () => { const p = patched(); if (!p) return; const len = takes[take].buf.duration; play(Math.max(0, A - 1.5), Math.min(p.duration, A + len + 1.2), p); };
