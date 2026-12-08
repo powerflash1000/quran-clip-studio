@@ -51,9 +51,16 @@ export function sayVariants(text) {
   }
   // ElevenLabs كتير بيتجاهل الضمة/الكسرة في الكلمات النادرة (الزُّطّ ← «الزَّط»): نمدّ الحركة بحرف (و / ي) فيضطر ينطقها
   // (الكتابة دي للصوت بس — والمدّ بيبقى أطول شوية من الضمة العادية)
-  const longV = (w, mark, ch) => w.replace(new RegExp(`([\u0628-\u064A])(\u0651?)${mark}(\u0651?)(?![\u0648\u064A\u0627])`, 'g'), `$1$2${mark}$3${ch}`);
+  // أول ضمة بس في الكلمة، ومش في آخرها (كانت بتتحط في كل ضمة فتطلع «يُوسْرَهُو» وكلام غريب)
+  const longV = (w, mark, ch) => {
+    const i = w.indexOf(mark); if (i < 1) return w;
+    let j = i + 1; if (w[j] === '\u0651') j++;
+    const nx = w[j] || '';
+    if (!nx || !/[\u0621-\u064A]/.test(nx) || /[\u0648\u064A\u0627]/.test(nx)) return w; // آخر الكلمة أو بعدها مد أصلًا
+    return w.slice(0, j) + ch + w.slice(j);
+  };
   const uLong = map(w => longV(w, '\u064F', 'و'));
-  if (uLong !== t) out.push(['مدّ الضمة بواو (زُوط)', uLong]);
+  if (uLong !== t) out.push(['مدّ أول ضمة بواو', uLong]);
   const lat = /[\u064B-\u0652]/.test(t) ? latinSay(t) : '';
   if (lat && lat !== t) out.push([`بالإنجليزي (${lat})`, lat]);
   // الضمة على أول حرف بس (من غير باقي التشكيل) — ساعات التشكيل الكامل بيلخبط الموديل
@@ -385,7 +392,7 @@ export function openWordFix(opts) {
   // 💡 كتابات تانية للنطق + «جرّبهم كلهم» (كل نسخة بتتحفظ وتختار أحسن واحدة بودنك)
   const renderVars = () => {
     const v = selA >= 0 ? sayVariants(q('say').value) : [];
-    q('vars').innerHTML = v.length > 1 ? `<span class="wf-hint" style="margin:0">💡 لو المولّد بيقرا غلط، جرّب كتابة تانية (للصوت بس):</span>${v.map((x, i) => `<button class="btn ghost" data-v="${i}" type="button" title="${x[1]}">${x[0]}</button>`).join('')}<button class="btn" data-x="genAll" type="button">🎲 ولّدهم كلهم (${v.length} نسخ)</button>` : '';
+    q('vars').innerHTML = v.length > 1 ? `<span class="wf-hint" style="margin:0">💡 لو المولّد بيقرا غلط، جرّب كتابة تانية (للصوت بس):</span>${v.map((x, i) => `<button class="btn ghost" data-v="${i}" type="button" title="${x[0]}"><small>${x[0]}:</small> <b dir="auto">${x[1]}</b></button>`).join('')}<button class="btn" data-x="genAll" type="button">🎲 ولّدهم كلهم (${v.length} نسخ)</button>` : '';
     q('vars').querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { q('say').value = v[+b.dataset.v][1]; ui(); }; });
     const all = q('genAll');
     if (all) all.onclick = async () => {
