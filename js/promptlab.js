@@ -141,27 +141,35 @@ const MOVES = {
   car: 'the car driving slowly with its headlights on', vintage: 'the vintage car driving slowly away', train: 'the train moving slowly along the tracks', boat: 'the boat swaying gently', lantern: 'the lantern flame flickering', tea: 'steam rising from the tea, the candle flame flickering', lighthouse: 'the lighthouse beam sweeping slowly', cabin: 'chimney smoke rising',
 };
 
-export function compose(sel, { aspect = '9:16', tool = 'gemini' } = {}) {
+// ✍️ وصفك بكلامك: فيه ناس؟ ← يظهروا من ضهرهم أو سيلويت من غير وش (بدل «No people»)
+const PERSON = /(راجل|رجل|رجال|ست\b|سيدة|امرأة|امراة|بنت|ولد|طفل|أطفال|اطفال|شخص|ناس|شاب|عجوز|بيصلي|يصلي|مصلي|\bman\b|\bmen\b|woman|women|person|people|child|kid|boy|girl|praying|worshipper)/i;
+export const hasPerson = t => PERSON.test(String(t || ''));
+export function compose(sel, { aspect = '9:16', tool = 'gemini', desc = '', descPlace = false } = {}) {
+  desc = String(desc || '').trim();
   const fmt = { '9:16': 'vertical 9:16', '16:9': 'horizontal 16:9', '1:1': 'square 1:1', '4:5': 'portrait 4:5' }[aspect] || 'vertical 9:16';
   const shot = en('shot', sel.shot), time = en('time', sel.time), place = en('place', sel.place), subj = en('subject', sel.subject);
   const sky = list('sky', sel.sky), weather = list('weather', sel.weather), extras = list('extras', sel.extras), mood = list('mood', sel.mood);
   const scene = sel.shot === 'window'
     ? `${subj ? `In the foreground: ${subj}. ` : ''}Through the rain-streaked window: ${place}${time ? ` at ${time}` : ''}`
     : `${subj ? `${subj[0].toUpperCase()}${subj.slice(1)} in ${place}` : `${place[0]?.toUpperCase()}${place.slice(1)}`}${time ? ` at ${time}` : ''}`;
+  const people = desc && hasPerson(desc);
+  // الوصف هو المشهد الأساسي، واختيارات المكان/العنصر (لو فيه) بتتضاف عليه
+  const setting = descPlace ? [place && sel.place ? place : '', subj].filter(Boolean).join(', ') : '';
+  const sceneLine = desc ? `Main scene: ${desc.replace(/[.\s]+$/, '')}.${setting ? ` Setting details: ${setting}${time ? ` at ${time}` : ''}.` : descPlace && time ? ` Time: ${time}.` : ''}` : scene + '.';
   const parts = [
     `Cinematic ${fmt} photograph, ultra-detailed, shot on an ARRI Alexa${sel.shot === 'ground' ? '' : ' with a 35mm lens'}.`,
     shot ? shot[0].toUpperCase() + shot.slice(1) + '.' : '',
-    scene + '.',
+    sceneLine,
     [...sky, ...weather].length ? [...sky, ...weather].join(', ').replace(/^./, c => c.toUpperCase()) + '.' : '',
     extras.length ? extras.join(', ').replace(/^./, c => c.toUpperCase()) + '.' : '',
     (en('palette', sel.palette) || 'muted teal-and-orange color grade').replace(/^./, c => c.toUpperCase()) + ', soft diffused light, deep shadows, fine natural textures.',
     `Simple, elegant composition. ${mood.length ? mood.join(', ').replace(/^./, c => c.toUpperCase()) + '.' : 'Calm and serene.'}`,
-    'No people, no text, no letters, no logos.',
+    people ? 'Any person is seen only from behind or as a soft silhouette, face not visible, modest and respectful. No text, no letters, no logos.' : 'No people, no text, no letters, no logos.',
   ].filter(Boolean);
   let image = parts.join(' ').replace(/\s+/g, ' ').trim();
   if (tool === 'midjourney') image = image.replace(/^Cinematic [^,]+ photograph, /, 'Cinematic photograph, ') + ` --ar ${aspect} --style raw`;
-  const moves = [...new Set([sel.subject, ...(sel.sky || []), ...(sel.weather || []), ...(sel.extras || [])].map(k => MOVES[k]).filter(Boolean))].slice(0, 4);
-  const video = `Same scene, ${fmt}. ${(en('motion', sel.motion) || 'very slow cinematic push-in').replace(/^./, c => c.toUpperCase())}, 8 seconds, smooth and steady. Only subtle motion: ${moves.length ? moves.join(', ') : 'soft light and air moving gently'}. The warm lights stay on. No people, no text, no camera shake, no cuts.`;
+  const moves = [...new Set([desc && !descPlace ? '' : sel.subject, ...(sel.sky || []), ...(sel.weather || []), ...(sel.extras || [])].map(k => MOVES[k]).filter(Boolean))].slice(0, 4);
+  const video = `Same scene, ${fmt}. ${(en('motion', sel.motion) || 'very slow cinematic push-in').replace(/^./, c => c.toUpperCase())}, 8 seconds, smooth and steady. Only subtle motion: ${moves.length ? moves.join(', ') : 'soft light and air moving gently'}. The warm lights stay on. ${people ? 'The person stays calm and natural, face never visible.' : 'No people,'} no text, no camera shake, no cuts.`.replace('visible. no text', 'visible. No text');
   return { image, video };
 }
 
