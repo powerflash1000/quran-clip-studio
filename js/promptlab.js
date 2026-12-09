@@ -169,7 +169,9 @@ export function compose(sel, { aspect = '9:16', tool = 'gemini', desc = '', desc
   let image = parts.join(' ').replace(/\s+/g, ' ').trim();
   if (tool === 'midjourney') image = image.replace(/^Cinematic [^,]+ photograph, /, 'Cinematic photograph, ') + ` --ar ${aspect} --style raw`;
   const moves = [...new Set([desc && !descPlace ? '' : sel.subject, ...(sel.sky || []), ...(sel.weather || []), ...(sel.extras || [])].map(k => MOVES[k]).filter(Boolean))].slice(0, 4);
-  const video = `Same scene, ${fmt}. ${(en('motion', sel.motion) || 'very slow cinematic push-in').replace(/^./, c => c.toUpperCase())}, 8 seconds, smooth and steady. Only subtle motion: ${moves.length ? moves.join(', ') : 'soft light and air moving gently'}. The warm lights stay on. ${people ? 'The person stays calm and natural, face never visible.' : 'No people,'} no text, no camera shake, no cuts.`.replace('visible. no text', 'visible. No text');
+  // برومبت الفيديو كامل لوحده (فيه المشهد نفسه) — بيشتغل من الكلام بس (Text to Video) أو مع الصورة (Frames to Video)
+  const look = [sceneLine, [...sky, ...weather].length ? [...sky, ...weather].join(', ').replace(/^./, c => c.toUpperCase()) + '.' : '', (en('palette', sel.palette) || 'muted teal-and-orange color grade').replace(/^./, c => c.toUpperCase()) + ', soft cinematic light.'].filter(Boolean).join(' ');
+  const video = `Cinematic ${fmt} video. ${look} Camera: ${(en('motion', sel.motion) || 'very slow cinematic push-in').replace(/^./, c => c.toUpperCase())}, 8 seconds, smooth and steady. Only subtle motion: ${moves.length ? moves.join(', ') : 'soft light and air moving gently'}. The warm lights stay on. ${people ? 'The person stays calm and natural, face never visible.' : 'No people,'} no text, no camera shake, no cuts.`.replace('visible. no text', 'visible. No text');
   return { image, video };
 }
 
