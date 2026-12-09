@@ -191,6 +191,19 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
       const useAudio = b.audioMode !== 'none' && au?.buffer;
       const n = Number(b.count) || 1;
       const zAudio = useAudio ? await enhanceVoice(au.buffer, b.enhance) : null;
+      // 🧩 كارت مجمّع من «كلام من ملف صوت»: كل سطر بيظهر في وقته (الصوت بيتقسم على بدايات الجمل) — لو عدد السطور اتغيّر بيرجع كارت عادي
+      const lines = String(b.text || '').split('\n').map(x => x.trim()).filter(Boolean);
+      if (zAudio && b.pieces?.length > 1 && lines.length === b.pieces.length && !b.audioOnly) {
+        const k = b.piecesDur ? zAudio.duration / b.piecesDur : 1, D = zAudio.duration;
+        const st0 = b.pieces.map(t => Math.min(D, Math.max(0, t * k)));
+        lines.forEach((ln, j) => {
+          const a = j ? st0[j] : 0, e = j < lines.length - 1 ? st0[j + 1] : D;
+          if (e - a < 0.05) return;
+          segs.push({ kind: 'zikr', text: ln, sub: '', label: b.label || '', footer: b.ref || '', audio: sliceBuffer(zAudio, a, e), silence: e - a, noGap: j < lines.length - 1 ? true : !!b.noGap });
+        });
+        for (let j = n0; j < segs.length; j++) { segs[j].bi = bi; if (b.noText) segs[j].noText = true; }
+        continue;
+      }
       segs.push({
         kind: 'zikr',
         // كارت فيه صوت ومن غير نص = «صوت بس»: مفيش كتابة على الشاشة (الجملة «اكتب النص» بتظهر بس لو مفيش صوت كمان)
@@ -2382,7 +2395,16 @@ function wireAudioControls(li, b, sync) {
     if (!providers.length) { alert('محتاج مفتاح ElevenLabs أو Gemini من ⚙️ الإعدادات عشان تولّد الكلمة.'); return; }
     openWordFix({
       buffer: au.buffer, text: EL.prepareText(b.text || ''), providers, provider: kind, decode,
-      onApply: async buf => {
+      onApply: async (buf, words) => {
+        // 🧩 كارت مجمّع: بدايات الجمل بتتظبط على مكان أول كلمة في كل سطر بعد التصليح
+        if (b.pieces?.length && words?.length) {
+          const lines = String(b.text || '').split('\n').map(x => x.trim()).filter(Boolean);
+          if (lines.length === b.pieces.length) {
+            let w = 0; const ps = [];
+            for (const ln of lines) { ps.push(words[Math.min(w, words.length - 1)]?.start ?? 0); w += EL.prepareText(ln).split(/\s+/).filter(Boolean).length; }
+            if (w === words.length) { ps[0] = 0; b.pieces = ps; b.piecesDur = buf.duration; }
+          }
+        }
         const blob = bufferToWavBlob(buf);
         const id = await AL.addClip({ name: `✏️ مصلّح — ${au.name || ''}`, kind, text: EL.prepareText(b.text || ''), voice: `fixed:${Date.now()}`, dur: buf.duration, blob });
         useAudio(kind, buf, au.name || (kind === 'gtts' ? 'Gemini' : 'ElevenLabs'), blob, id, '✅ اتحفظ الصوت المصلّح واتحط في الكارت (والنسخة القديمة لسه في 📚 المكتبة).');
@@ -7210,6 +7232,25 @@ async function speechAdd(list = speech.items) {
   if (!on.length) return;
   const who = $('#sp-who').value.trim();
   const blocks = [];
+  // 🧩 اجمع: الكلام/الدعاء اللي ورا بعض ← كارت واحد (صوت واحد + كل جملة في سطر، وبداية كل جملة محفوظة عشان تظهر في وقتها)
+  const merge = $('#sp-merge')?.checked;
+  save('spMerge', !!merge);
+  if (merge) {
+    const out = [];
+    for (const it of on) {
+      const prev = out[out.length - 1];
+      if (it.kind === 'text' && prev?.kind === 'text') prev.group.push(it);
+      else out.push(it.kind === 'text' ? { ...it, group: [it] } : it);
+    }
+    for (const g of out) if (g.group?.length > 1) {
+      const f = g.group[0], l = g.group[g.group.length - 1];
+      g.a = f.a; g.b = l.b;
+      g.text = g.group.map(x => x.text.trim().replace(/\s*\n\s*/g, ' ')).join('\n');
+      g.type = g.group.some(x => x.type === 'dua') ? 'dua' : f.type;
+      g.pieces = g.group.map(x => Math.max(0, x.a - f.a));
+    }
+    on.splice(0, on.length, ...out);
+  }
   for (const [i, it] of on.entries()) {
     const buf = sliceBuffer(speech.buffer, it.a, it.b);
     const blob = bufferToWavBlob(buf);
@@ -7243,6 +7284,7 @@ async function speechAdd(list = speech.items) {
       b.audioMode = 'upload';
       b.seconds = Math.round(buf.duration * 2) / 2;
       b.secondsManual = true;
+      if (it.pieces) { b.pieces = it.pieces; b.piecesDur = buf.duration; }
       // جمل ورا بعض من نفس الكلام: من غير فاصل زيادة (السكتة الطبيعية جوه الصوت)
       const next = on[i + 1];
       b.noGap = !!(next && next.kind !== 'quran' && next.a - it.b < 0.05);
@@ -7262,7 +7304,7 @@ async function speechAdd(list = speech.items) {
   $('#dlg-speech').close();
   showTab('content');
   const hasHadith = on.some(x => x.kind === 'hadith');
-  status(`✅ اتضاف ${Q.arabicNum(blocks.length)} كارت بصوت الملف. اسمع المعاينة قبل النشر.${hasHadith ? ' ⚠️ فيه حديث كنص خاص — اتأكد من درجته.' : ''}`, null, hasHadith);
+  status(`✅ اتضاف ${Q.arabicNum(blocks.length)} كارت بصوت الملف${merge ? ' (الكلام اللي ورا بعض اتجمع في كارت واحد)' : ''}. اسمع المعاينة قبل النشر.${hasHadith ? ' ⚠️ فيه حديث كنص خاص — اتأكد من درجته.' : ''}`, null, hasHadith);
 }
 
 // ===== 📿 فيديو أذكار بالعدد =====
@@ -7385,6 +7427,7 @@ function setupPreviewTools() {
 }
 
 function setupSpeech() {
+  if ($('#sp-merge')) $('#sp-merge').checked = load('spMerge', true) !== false;
   const dlg = $('#dlg-speech');
   $('#open-lib').onclick = () => openAudioLib(null, null);
   $('#add-speech').onclick = async () => {
@@ -8535,4 +8578,4 @@ async function init() {
 init().catch(showError);
 
 // للاختبار من الكونسول
-window.__qcs = { state, buildProject, buildSegments, live, withProject, projectFromVideo, applyTimeRange, surahAlign };
+window.__qcs = { state, speech, buildProject, buildSegments, live, withProject, projectFromVideo, applyTimeRange, surahAlign };
