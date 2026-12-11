@@ -48,12 +48,18 @@ export async function elementToBlob(el, max = 1600) {
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// opts: { blob, onUse(blob, name), onSave(blob, name) }
-export function openNanoEdit({ blob, onUse, onSave }) {
+// opts: { blob?, current?(): Promise<Blob> (الخلفية الحالية), onUse(blob, name), useLabel, onSave(blob, name) }
+export function openNanoEdit({ blob = null, current = null, onUse, onSave, useLabel = '✅ حطها خلفية' }) {
   let cur = blob, box = null, drag = null, imgEl = null, k = 'free', busy = false;
   const dlg = document.createElement('dialog');
   dlg.innerHTML = `<div class="dlg wide">
     <div class="row"><h2 class="grow" style="margin:0">✨ عدّل الخلفية بالكلام (Nano Banana)</h2><button class="btn icon" data-x="close" type="button">✕</button></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0"><b>الصورة:</b>
+      <label class="btn">📂 من جهازك<input type="file" accept="image/*" data-x="file" hidden></label>
+      <button class="btn" type="button" data-x="paste">📋 الصق صورة</button>
+      <span style="display:inline-flex;gap:4px"><input type="url" data-x="url" placeholder="أو الصق لينك صورة https://…" dir="ltr" size="26"><button class="btn" type="button" data-x="urlGo">🔗 هات</button></span>
+      ${current ? '<button class="btn ghost" type="button" data-x="cur">🖼️ الخلفية الحالية</button>' : ''}
+      <span class="muted">(أو Ctrl+V في أي حتة هنا)</span></div>
     <p class="hint">اختار وصفة أو اكتب التعديل بكلامك. ولو عايز التعديل في حتة معيّنة بس: <b>اسحب مربع على الصورة</b>. ⚠️ ماتطلبش كتابة آية أو حديث — البرنامج هو اللي بيكتب.</p>
     <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;align-items:start">
       <div><canvas data-x="cv" style="width:100%;border-radius:10px;cursor:crosshair;touch-action:none;background:#0002"></canvas>
@@ -66,8 +72,8 @@ export function openNanoEdit({ blob, onUse, onSave }) {
         <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><label>الموديل <input type="text" data-x="model" dir="ltr" size="24" title="اسم موديل الصور في Gemini (Nano Banana). لو فيه موديل أحدث في AI Studio اكتب اسمه هنا"></label>
           <button class="btn primary" data-x="go" type="button">✨ عدّل</button><span class="muted" data-x="st"></span></div>
         <div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap" data-x="after" hidden>
-          <button class="btn primary" data-x="use" type="button">✅ حطها خلفية</button>
-          <button class="btn" data-x="save" type="button">⭐ احفظها في خلفياتي</button>
+          <button class="btn primary" data-x="use" type="button">${useLabel}</button>
+          ${onSave ? '<button class="btn" data-x="save" type="button">⭐ احفظها في خلفياتي</button>' : ''}
           <button class="btn ghost" data-x="undo" type="button">↩ رجّع الأصلية</button>
         </div>
       </div>
@@ -78,8 +84,9 @@ export function openNanoEdit({ blob, onUse, onSave }) {
   q('model').value = getSettings().nanoModel || DEFAULT_IMAGE_MODEL;
   q('model').onchange = () => setSettings({ ...getSettings(), nanoModel: q('model').value.trim() });
   const cv = q('cv'), g = cv.getContext('2d');
-  const orig = blob;
+  let orig = blob;
   const load = async b => {
+    if (!b) { cv.width = 900; cv.height = 1600; g.fillStyle = '#8882'; g.fillRect(0, 0, 900, 1600); g.fillStyle = '#666'; g.font = '48px sans-serif'; g.textAlign = 'center'; g.fillText('حط صورة من فوق ☝️', 450, 800); imgEl = null; return; }
     const url = URL.createObjectURL(b); imgEl = new Image(); imgEl.src = url; await imgEl.decode();
     cv.width = imgEl.naturalWidth; cv.height = imgEl.naturalHeight; draw();
   };
@@ -106,8 +113,25 @@ export function openNanoEdit({ blob, onUse, onSave }) {
   };
   q('recipes').onclick = e => { const b = e.target.closest('[data-r]'); if (b) pick(b.dataset.r); };
   q('a').oninput = q('b').oninput = build;
+  // مصدر الصورة: ملف / لصق / لينك / الخلفية الحالية
+  const setSrc = async b => { if (!b || !/^image\//.test(b.type || 'image/')) { q('st').textContent = '❌ ده مش ملف صورة'; return; } cur = orig = b; box = null; await load(b); q('after').hidden = true; build(); q('st').textContent = '✅ الصورة جاهزة — اختار التعديل ودوس «✨ عدّل».'; };
+  q('file').onchange = e => e.target.files[0] && setSrc(e.target.files[0]);
+  const pasteEv = e => { const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); setSrc(f); } };
+  dlg.addEventListener('paste', pasteEv);
+  q('paste').onclick = async () => {
+    try { for (const it of await navigator.clipboard.read()) { const t = it.types.find(x => x.startsWith('image/')); if (t) { await setSrc(await it.getType(t)); return; } } q('st').textContent = 'مفيش صورة في الحافظة — انسخ صورة الأول (أو دوس Ctrl+V).'; }
+    catch { q('st').textContent = 'المتصفح مانع القراءة من الحافظة — دوس Ctrl+V هنا بدل الزرار.'; }
+  };
+  q('urlGo').onclick = async () => {
+    const u = q('url').value.trim(); if (!/^https?:\/\//.test(u)) { q('st').textContent = 'الصق لينك صورة بيبدأ بـ https://'; return; }
+    q('st').textContent = '⏳ بيجيب الصورة…';
+    try { const r = await fetch(u); if (!r.ok) throw new Error(r.status); const b = await r.blob(); await setSrc(b.type.startsWith('image/') ? b : new Blob([b], { type: 'image/jpeg' })); }
+    catch { q('st').textContent = '❌ الموقع ده مانع إن البرنامج يجيب الصورة (أو اللينك مش لصورة مباشرة). نزّلها على جهازك وحطها من «📂 من جهازك»، أو انسخها والصقها.'; }
+  };
+  if (q('cur')) q('cur').onclick = async () => { try { await setSrc(await current()); } catch (e) { q('st').textContent = '❌ ' + (e.message || e); } };
   q('go').onclick = async () => {
-    if (busy) return; const p = q('prompt').value.trim(); if (!p) return;
+    if (busy) return;
+    if (!cur) { q('st').textContent = 'حط صورة الأول ☝️'; return; } const p = q('prompt').value.trim(); if (!p) return;
     busy = true; q('go').disabled = true; const t0 = Date.now();
     const tick = setInterval(() => { q('st').textContent = `⏳ بيعدّل… ${Math.round((Date.now() - t0) / 1000)}ث`; }, 500);
     try {
@@ -120,7 +144,7 @@ export function openNanoEdit({ blob, onUse, onSave }) {
     finally { clearInterval(tick); busy = false; q('go').disabled = false; }
   };
   q('use').onclick = () => { onUse?.(cur, 'خلفية-معدلة.png'); close(); };
-  q('save').onclick = async () => { await onSave?.(cur, 'خلفية-معدلة.png'); q('st').textContent = '⭐ اتحفظت في خلفياتي.'; };
+  if (q('save')) q('save').onclick = async () => { await onSave?.(cur, 'خلفية-معدلة.png'); q('st').textContent = '⭐ اتحفظت في خلفياتي.'; };
   q('undo').onclick = async () => { cur = orig; box = null; await load(cur); q('after').hidden = true; build(); };
   const close = () => { dlg.close(); dlg.remove(); };
   q('close').onclick = close;

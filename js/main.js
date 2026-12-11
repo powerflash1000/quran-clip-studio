@@ -8517,11 +8517,11 @@ async function init() {
   // ✨ تعديل الخلفية بالكلام (Nano Banana)
   $('#nano-edit').onclick = async () => {
     const m = state.mediaList[0];
-    if (!m?.el) { status('حط خلفية صورة (أو فيديو — هيتاخد الفريم الحالي) الأول، وبعدين عدّلها.'); return; }
+    const curBlob = async () => { const mm = state.mediaList[0]; if (!mm?.el) throw new Error('مفيش خلفية صورة أو فيديو شغالة دلوقتي.'); return mm.kind === 'image' && mm.file && /^image\//.test(mm.file.type) ? mm.file : elementToBlob(mm.el); };
     try {
-      const blob = m.kind === 'image' && m.file && /^image\//.test(m.file.type) ? m.file : await elementToBlob(m.el);
+      const blob = m?.el ? await curBlob() : null;
       openNanoEdit({
-        blob,
+        blob, current: curBlob,
         onUse: (b, name) => { setMedia(new File([b], name, { type: b.type || 'image/png' })); persist(); refreshPreview(); status('✅ الخلفية المعدّلة بقت الخلفية.'); },
         onSave: async (b, name) => { const file = new File([b], name, { type: b.type || 'image/png' }); const el = new Image(); el.src = URL.createObjectURL(b); await el.decode(); await saveBgToLibrary({ file, el, kind: 'image' }); },
       });
