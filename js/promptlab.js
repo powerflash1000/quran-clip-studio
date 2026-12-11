@@ -283,3 +283,38 @@ export const STRIP_BGS = [
     'A deep blue night sky full of stars above a dark desert horizon, vertical 9:16. No people, no text, no letters, no logos.',
     `Slow rotating star trails across a deep blue night sky, a faint Milky Way, occasional soft shooting star, very calm. ${STRIP_END}`],
 ];
+
+// ✏️ تعديل صورة (من دليل Nano Banana): كل وصفة = خانات بسيطة ← برومبت بالتركيبة
+// (اللي يتغيّر + اللي يفضل زي ما هو). box: الوصفة بتشتغل على حتة محددة (مربع في Flow أو في البرنامج)
+const KEEP = 'Keep everything else in the image exactly the same: composition, camera angle, lighting, colors and all other objects.';
+export const EDIT_RECIPES = [
+  { k: 'remove', name: '🧹 امسح حاجة', f: ['تمسح إيه؟ (بالإنجليزي أحسن)', ''], ph: ['all the people', ''], box: true,
+    build: a => `Remove ${a || 'the selected object'} completely and fill the area naturally so it looks like it was never there. ${KEEP}`, how: 'في Flow: حدد الحاجة بالسهم ← أيقونة الحذف (أو القلم والصق ده).' },
+  { k: 'add', name: '➕ ضيف حاجة', f: ['تضيف إيه؟', 'فين؟ (اختياري)'], ph: ['a small clear glass vase with white jasmine flowers', 'on the table'], box: true,
+    build: (a, b) => `Add ${a || 'the object'}${b ? ` ${b}` : ' in the marked area'}, matching the scene's light direction, shadows, perspective and style so it blends in naturally. ${KEEP}`, how: 'في Flow: ارسم مربع مكان الحاجة ← القلم ← الصق ده.' },
+  { k: 'color', name: '🎨 غيّر اللون بالكود', f: ['إيه اللي يتلوّن؟', 'كود اللون HEX'], ph: ['the car', '#7FC8D6'], box: true,
+    build: (a, b) => `Recolor ${a || 'the selected object'} to exactly ${b || '#7FC8D6'}, keeping its texture, reflections and shadows realistic. ${KEEP}`, how: 'في Flow: حدد الحاجة ← أيقونة الألوان ← اكتب الكود.' },
+  { k: 'swap', name: '🔁 غيّر حاجة واحدة', f: ['إيه اللي يتغيّر؟', 'يبقى إيه؟'], ph: ['the shirt', 'a dark green denim jacket'], box: true,
+    build: (a, b) => `Change ${a || 'the selected object'} into ${b || '...'}, same size, position and pose. ${KEEP}`, how: 'في Flow: حدد الحاجة ← القلم ← الصق ده.' },
+  { k: 'move', name: '↔️ حرّك حاجة', f: ['تحرّك إيه؟', 'لفين؟'], ph: ['the cat', 'onto the floor next to the sofa'], box: true,
+    build: (a, b) => `Move ${a || 'the object'} ${b || 'to a new spot'}, redraw it with the same lighting, and fill the place where it was naturally. ${KEEP}`, how: 'في Flow: حدد الحاجة بمربع واسحبه للمكان الجديد ← Apply.' },
+  { k: 'time', name: '🌙 غيّر الوقت والإضاءة', f: ['يبقى إيه؟', 'حاجات تفضل زي ما هي (اختياري)'], ph: ['at night with a deep blue sky and warm glowing lights', 'every tree and building'],
+    build: (a, b) => `Turn this into the same exact scene ${a || 'at night'}. Keep ${b || 'every object'} and the camera angle exactly the same.`, how: 'في Flow: من غير ما تحدد حاجة — اكتب ده في خانة التعديل الرئيسية.' },
+  { k: 'extract', name: '✂️ طلّعها PNG لوحدها', f: ['تطلّع إيه؟', ''], ph: ['the flower', ''], box: true,
+    build: a => `Extract ${a || 'the selected object'} on a transparent background, complete any hidden parts, clean edges.`, how: 'في Flow: حدد الحاجة ← Extract (أو Remove background).' },
+  { k: 'weather', name: '🌧️ ضيف جو (مطر/ضباب/تلج)', f: ['الجو إيه؟', ''], ph: ['gentle rain with wet reflections', ''],
+    build: a => `Add ${a || 'soft fog'} to this exact scene, adjusting light and reflections realistically. ${KEEP}`, how: 'في Flow: خانة التعديل الرئيسية.' },
+  { k: 'empty', name: '🫥 فضّي النص للكلام', f: ['مكان فاضي فين؟', ''], ph: ['the center of the image', ''],
+    build: a => `Make ${a || 'the center of the image'} calm and empty (soft, uncluttered surface) so text can be placed there later, without adding any text. ${KEEP}`, how: 'مفيد قبل ما تحط الآية: تحدد النص وتطلب يفضى.' },
+  { k: 'card', name: '🧸 حط كارت قطيفة فاضي', f: ['لون الكارت/الخامة', 'فين؟'], ph: ['a cream plush fluffy patch card with a soft stitched border', 'in the center'], box: true,
+    build: (a, b) => `Add ${a || 'a blank cream plush card'} ${b || 'in the center'}, soft 3D textile look, matching the scene light. The card must stay completely empty: no text, no letters, no symbols. ${KEEP}`, how: 'البرنامج بيكتب الآية على الكارت بعد كده (📐 مكان الكلام).' },
+  { k: 'layers', name: '🧩 افصل لطبقات', f: ['الطبقات', ''], ph: ['background, flowers, card', ''],
+    build: a => `Split this image into separate layers: ${a || 'background, main subject'}. The background layer must be complete with the hidden areas filled in.`, how: 'في Flow: خانة التعديل الرئيسية.' },
+  { k: 'same', name: '📦 نفس الحاجة في مشهد تاني', f: ['الحاجة', 'المشهد الجديد'], ph: ['cup', 'on a wooden table by a window at sunset'],
+    build: (a, b) => `The exact same ${a || 'object'} from the reference (same shape, same logo, same color), now ${b || 'in a new scene'}, cinematic photograph.`, how: 'في Flow: حط الصورة كمرجع (+) واكتب ده.' },
+  { k: 'recompose', name: '📐 غيّر المقاس ورتّب', f: ['المقاس الجديد', ''], ph: ['vertical 9:16 reel', ''],
+    build: a => `Recompose this exact image as a ${a || 'vertical 9:16'} layout, extending the background naturally and keeping every element the same style.`, how: 'في Flow: اختار المقاس من الإعدادات قبل ما تولّد.' },
+  { k: 'free', name: '✍️ بكلامك', f: ['التعديل اللي عايزه', 'يفضل زي ما هو (اختياري)'], ph: ['make the flowers softer and pastel pink', ''],
+    build: (a, b) => `${a || ''}. ${b ? `Keep ${b} exactly the same.` : KEEP}`.replace(/^\. /, ''), how: '' },
+];
+export const BOX_NOTE = 'Edit only inside the area marked by the red rectangle; leave everything outside it untouched, and do not draw the red rectangle in the result.';

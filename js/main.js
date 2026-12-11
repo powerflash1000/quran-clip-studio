@@ -19,6 +19,7 @@ import { EMOTIONS, emotion } from './emotions.js';
 import { THUMB_SIZES, THUMB_STYLES, drawThumb } from './thumbs.js';
 import * as BR from './brand.js';
 import { PLAYER_CLOCK, PLAYER_TONES } from './player.js';
+import { openNanoEdit, elementToBlob } from './nanoedit.js';
 import { SOURCES, STATUS } from './sources.js';
 import * as STY from './stories.js';
 import { pinnedOptions, withSource } from './pinned.js';
@@ -8512,6 +8513,19 @@ async function init() {
     }
     renderSavedBgs();
     status(`⭐ اتحفظ ${Q.arabicNum(n)} في «خلفياتي».`);
+  };
+  // ✨ تعديل الخلفية بالكلام (Nano Banana)
+  $('#nano-edit').onclick = async () => {
+    const m = state.mediaList[0];
+    if (!m?.el) { status('حط خلفية صورة (أو فيديو — هيتاخد الفريم الحالي) الأول، وبعدين عدّلها.'); return; }
+    try {
+      const blob = m.kind === 'image' && m.file && /^image\//.test(m.file.type) ? m.file : await elementToBlob(m.el);
+      openNanoEdit({
+        blob,
+        onUse: (b, name) => { setMedia(new File([b], name, { type: b.type || 'image/png' })); persist(); refreshPreview(); status('✅ الخلفية المعدّلة بقت الخلفية.'); },
+        onSave: async (b, name) => { const file = new File([b], name, { type: b.type || 'image/png' }); const el = new Image(); el.src = URL.createObjectURL(b); await el.decode(); await saveBgToLibrary({ file, el, kind: 'image' }); },
+      });
+    } catch (e) { showError(e); }
   };
   $('#saved-cur').onclick = () => { const m = state.mediaList[0]; if (!m) { status('مفيش خلفية صورة/فيديو شغالة دلوقتي.'); return; } saveBgToLibrary(m); };
   restoreMedia();
