@@ -283,3 +283,51 @@ export function drawKnitFrame(ctx, x, y, w, h, unit, color = 'pink') {
   ctx.stroke();
   ctx.restore();
 }
+
+// 🧵 حروف مطرّزة/قطيفة: النص بيترسم في طبقة لوحده، وبعدين: ملمس خيط مايل جواه + شعيرات طالعة من أطراف الحروف + بروز (ضل)
+let stitchCv = null;
+export function stitchLayer(W, H) {
+  if (!stitchCv || stitchCv.width !== W || stitchCv.height !== H) stitchCv = typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: W, height: H }) : new OffscreenCanvas(W, H);
+  const c = stitchCv.getContext('2d', { willReadFrequently: true });
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
+  return stitchCv;
+}
+export function stitchText(ctx, off, bx, unit, color) {
+  const oc = off.getContext('2d', { willReadFrequently: true });
+  const x0 = Math.max(0, Math.floor(bx.x)), y0 = Math.max(0, Math.floor(bx.y));
+  const w = Math.min(off.width - x0, Math.ceil(bx.w)), h = Math.min(off.height - y0, Math.ceil(bx.h));
+  if (w < 4 || h < 4) return;
+  // ملمس الخيط جوه الحروف
+  oc.save(); oc.setTransform(1, 0, 0, 1, 0, 0); oc.globalCompositeOperation = 'source-atop';
+  const sp = Math.max(2.5, 3.2 * unit);
+  for (const [col, sh] of [['rgba(255,255,255,0.2)', 0], ['rgba(0,0,0,0.22)', sp / 2]]) {
+    oc.strokeStyle = col; oc.lineWidth = Math.max(0.8, 1.1 * unit); oc.beginPath();
+    for (let k = -h; k < w; k += sp) { oc.moveTo(x0 + k + sh, y0 + h); oc.lineTo(x0 + k + sh + h * 0.7, y0); }
+    oc.stroke();
+  }
+  oc.restore();
+  const img = oc.getImageData(x0, y0, w, h).data;
+  const A = (x, y) => img[(y * w + x) * 4 + 3];
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // بروز: ضل تحت الحروف
+  ctx.shadowColor = 'rgba(0,0,0,0.38)'; ctx.shadowBlur = 5 * unit; ctx.shadowOffsetY = 3 * unit;
+  ctx.drawImage(off, x0, y0, w, h, x0, y0, w, h);
+  ctx.shadowColor = 'transparent';
+  // شعيرات الأطراف
+  const st = Math.max(1, Math.round(1.6 * unit)), d = Math.max(1, Math.round(2 * unit));
+  const fibers = (col, alpha, seed, maxL) => {
+    ctx.strokeStyle = col; ctx.globalAlpha = alpha; ctx.lineWidth = Math.max(0.8, 1.05 * unit); ctx.lineCap = 'round'; ctx.beginPath();
+    for (let y = d; y < h - d; y += st) for (let x = d; x < w - d; x += st) {
+      if (A(x, y) < 150) continue;
+      const gx = A(x + d, y) - A(x - d, y), gy = A(x, y + d) - A(x, y - d), g = Math.hypot(gx, gy);
+      if (g < 110) continue;
+      const r = rr(x * 12.7 + y * 3.1 + seed); if (r > 0.6) continue;
+      const a = Math.atan2(-gy, -gx) + (rr(x + y * 7 + seed) - 0.5) * 1.4, l = (1.5 + r * maxL) * unit;
+      ctx.moveTo(x0 + x, y0 + y); ctx.lineTo(x0 + x + Math.cos(a) * l, y0 + y + Math.sin(a) * l);
+    }
+    ctx.stroke();
+  };
+  fibers(color, 0.85, 0, 5);
+  fibers('rgba(255,255,255,0.6)', 0.35, 91, 3);
+  ctx.restore();
+}

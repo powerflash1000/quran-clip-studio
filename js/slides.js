@@ -1,5 +1,5 @@
 import { drawMask, maskPath } from './masks.js';
-import { drawPlayer, drawPlushCard, drawKnitFrame } from './player.js';
+import { drawPlayer, drawPlushCard, drawKnitFrame, stitchLayer, stitchText } from './player.js';
 import { lookLayers, lookVignette, drawBrand, drawBumper, drawCardTrans } from './brand.js';
 import { currentZone, ZONE_SRC, SAFE_UI, safeUIOn, textBgLum } from './zone.js';
 import { keysFor, tokens as keyTokens, KEY_CATS } from './keywords.js';
@@ -52,6 +52,7 @@ export const TEXT_FX = {
   band: 'شريط ملوّن ورا النص',
   plush: '🧸 كارت قطيفة/فرو ورا النص (حبر غامق)',
   knit: '🧶 برواز كروشيه ورا النص (حبر غامق)',
+  stitch: '🧵 حروف مطرّزة/قطيفة (بروز وشعيرات — حلوة على خلفيات القطيفة)',
 };
 // 🏷️ شكل الكلمة اللي بتتقال (مع «كلمة كلمة» / «تظليل» / «كلمتين تلاتة» / «كلمة واحدة») — زي ترجمات الريلز
 export const WORD_STYLES = {
@@ -1278,6 +1279,18 @@ export function drawOverlay(ctx, W, H, seg, style) {
     ctx.fillStyle = g;
     PAINT = { stroke: Math.max(2, main.size * 0.035), strokeColor: 'rgba(60,35,0,0.85)' };
   }
+  // 🧵 الحروف المطرّزة: النص بيترسم في طبقة لوحده (tc) وبعدين بيتعمله الملمس ويتلزق
+  const stitch = fx === 'stitch' && !hand;
+  const outer = ctx;
+  let stitchCv = null;
+  if (stitch) {
+    stitchCv = stitchLayer(outer.canvas.width, outer.canvas.height);
+    const tc = stitchCv.getContext('2d', { willReadFrequently: true });
+    tc.setTransform(outer.getTransform());
+    tc.font = outer.font; tc.fillStyle = outer.fillStyle; tc.direction = outer.direction;
+    PAINT = { stroke: Math.max(2, main.size * 0.035), strokeColor: outer.fillStyle };
+    ctx = tc;
+  }
   try {
     if (hand) {
       PAINT = null;
@@ -1293,7 +1306,14 @@ export function drawOverlay(ctx, W, H, seg, style) {
       drawLines(ctx, main.lines, cx, y, main.size, lineH, 'rtl');
       glowLines(ctx, main.lines, cx, y, main.size, lineH, keyMap(seg, [seg.text], 0, style), style);
     }
-  } finally { PAINT = null; }
+  } finally {
+    PAINT = null;
+    if (stitch) {
+      ctx = outer;
+      const m = outer.getTransform(), p0 = m.transformPoint({ x: padX - 60 * unit, y: y - 40 * unit }), p1 = m.transformPoint({ x: padX + boxW + 60 * unit, y: y + main.height + 40 * unit });
+      stitchText(outer, stitchCv, { x: Math.min(p0.x, p1.x), y: Math.min(p0.y, p1.y), w: Math.abs(p1.x - p0.x), h: Math.abs(p1.y - p0.y) }, unit * Math.abs(m.a || 1), style.textColor);
+    }
+  }
   y += main.height + gapMS;
   ctx.restore();
   ctx.save();
