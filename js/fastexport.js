@@ -3,6 +3,7 @@
 import { drawHook } from './hooks.js';
 import { Muxer, ArrayBufferTarget, StreamTarget } from '../vendor/mp4-muxer/mp4-muxer.mjs';
 import { drawBackground, drawOverlay, ENTER_SECS, textFont, MOTION_LAYER } from './slides.js';
+import { PLAYER_CLOCK } from './player.js';
 import { drawLight, drawLightLoop, TRANS_SECS, subCardAge, drawSubCard } from './brand.js';
 import { kbAmount } from './frame.js';
 import { ZONE_SRC, prepareVideoZone } from './zone.js';
@@ -206,12 +207,13 @@ export async function fastExportVideo(project, cfg, onProgress, onStage) {
     // + المقدمة/الخاتمة والانتقال بين الكروت بيتحركوا كل إطار
     const animWin = fr?.seg.kind === 'bumper' || (fr?.seg.group?.scroll && style.ayahLayout === 'scroll') ? 9e9 : Math.max(style.textAnim ? ENTER_SECS : 0, style.cardTrans ? TRANS_SECS : 0);
     // ✨ الكلمة المفتاحية بتنوّر وتتنفّس ← الطبقة بتتعاد كل إطار طول الكارت (وبنبعت الوقت حتى مع «الكلمات مع التلاوة»)
-    const keyAnim = (!!style.keyGlow || !!style.handwrite) && !style.hideText && fr && age != null && fr.seg.kind !== 'bumper';
+    const keyAnim = (!!style.keyGlow || !!style.handwrite || !!style.player) && !style.hideText && fr && age != null && fr.seg.kind !== 'bumper';
     const entering = (animWin > 0 && fr && fr.count == null && age != null && age >= 0 && age < animWin + 1 / FPS) || keyAnim;
     if (next !== fi || entering) {
       fi = next;
       const f = frames[Math.max(0, fi)];
       octx.clearRect(0, 0, W, H);
+      PLAYER_CLOCK.t = t; PLAYER_CLOCK.dur = D;
       if (f) drawOverlay(octx, W, H, f.count == null ? { ...f.seg, age: entering ? age : null } : { ...f.seg, wordCount: f.count, ...(keyAnim ? { age } : {}) }, style);
     }
     clock = { t, dur: D };

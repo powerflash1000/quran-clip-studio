@@ -1,4 +1,5 @@
 import { drawMask, maskPath } from './masks.js';
+import { drawPlayer } from './player.js';
 import { lookLayers, lookVignette, drawBrand, drawBumper, drawCardTrans } from './brand.js';
 import { currentZone, ZONE_SRC, SAFE_UI, safeUIOn, textBgLum } from './zone.js';
 import { keysFor, tokens as keyTokens, KEY_CATS } from './keywords.js';
@@ -1090,6 +1091,14 @@ export function drawOverlay(ctx, W, H, seg, style) {
     return;
   }
 
+  // 🎵 كارت المشغّل (اختياري): الكلام سطر واحد ماشي بالعرض جوه كارت شبه مشغّل الأغاني
+  if (style.player && seg.kind !== 'title' && !seg.counter) {
+    const u = Math.min(W, H) / 1080, isQ = seg.kind === 'ayah' || seg.kind === 'basmala';
+    drawPlayer(ctx, W, H, seg, style, { R, unit: u, TF, handle: style.handle || '', font: s => isQ ? `${s}px ${QURAN_FONT}` : `${s}px ${TF}` });
+    if (framed) { ctx.translate(R.x, R.y); drawBrand(ctx, R.w, R.h, { ...style, handle: '' }, TF); } else drawBrand(ctx, W, H, { ...style, handle: '' }, TF);
+    ctx.restore();
+    return;
+  }
   const portrait = H > W;
   const unit = Math.min(W, H) / 1080;          // مقياس عام
   let padX = R.x + R.w * (portrait ? 0.08 : 0.1);

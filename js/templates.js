@@ -67,6 +67,8 @@ export const DEFAULT_STYLE = {
   handSheet: '', handSheetSize: 46, handPace: 'sync', // ✍️ سرعة القلم: sync مع الصوت | calm هادية ثابتة
   // 📄 ورقة للكتابة بخط اليد (اختياري)
   hook: '', hookSecs: 3, hookScale: 100,
+  // 🎵 كارت المشغّل (اختياري — فاضي = مقفول): glass | dark | cream | gold
+  player: '', playerY: 60, playerLikes: '25',
 };
 
 const BUILTIN = {

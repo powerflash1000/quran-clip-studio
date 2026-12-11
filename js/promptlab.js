@@ -223,6 +223,22 @@ After the image, also give me one short video prompt (8 seconds, very slow camer
 // [الاسم، برومبت الصورة (أول فريم)، برومبت الفيديو (Veo / Flow)]
 const STRIP_END = 'Keep the center of the frame a little calmer so the verse text stays readable. Vertical 9:16, 8 seconds, slow and seamless so it can loop. No people, no text, no letters, no logos.';
 export const STRIP_BGS = [
+  // 🎵 خلفيات تنفع مع «كارت المشغّل» (فاتحة وهادية والنص بيبقى جوه الكارت)
+  ['🌷 توليب أبيض بالندى على حيطة منقوشة',
+    'A single white tulip with fresh dew drops on its petals, standing in front of a soft white wall with an embossed relief pattern of large leaves, warm late-afternoon sunlight casting gentle leaf shadows across the wall, airy, clean and elegant, soft focus background, cinematic, vertical 9:16. Empty calm space across the middle of the frame. No people, no text, no letters, no logos.',
+    `A single white tulip with dew drops in front of an embossed white leaf-relief wall, sunlight and soft leaf shadows slowly drifting across the wall, the tulip swaying very gently, a dew drop slowly sliding down a petal, calm and airy, very slow push-in. ${STRIP_END}`],
+  ['🍃 ورق شجر قطيفة أبيض وفروع',
+    'Flat lay of soft white felt-textured leaves and thin red-brown branches on a light grey surface, framing the top and bottom edges, fluffy velvety textures, soft diffused daylight, minimal and elegant, muted white and grey palette, vertical 9:16. Empty calm space in the center. No people, no text, no letters, no logos.',
+    `Soft white felt leaves and thin branches framing the top and bottom of a light grey surface, the leaves trembling very slightly as if touched by a light breeze, soft light slowly shifting, minimal and calm, almost still, very slow push-in. ${STRIP_END}`],
+  ['🤍 قماش ستان أبيض ونور شباك',
+    'Soft white satin fabric gently draped, window light with blurred leaf shadows falling across it, a few white flower petals at the edges, bright, airy and peaceful, high-key, vertical 9:16. Empty calm space in the middle. No people, no text, no letters, no logos.',
+    `White satin fabric softly rippling, window light and leaf shadows slowly moving across it, a white petal drifting down in slow motion, bright and peaceful. ${STRIP_END}`],
+  ['🌿 ظل ورق شجر على حيطة كريمي',
+    'A warm cream plaster wall with soft dappled shadows of palm and olive leaves from golden sunlight, a small dried flower stem at the bottom corner, minimal, cozy and calm, vertical 9:16. Empty calm space in the middle. No people, no text, no letters, no logos.',
+    `Golden sunlight with palm and olive leaf shadows slowly swaying across a cream plaster wall, gentle breeze, warm and calm, completely steady camera. ${STRIP_END}`],
+  ['🌊 بحر هادي من فوق (فاتح)',
+    'Aerial view of calm turquoise sea water over white sand, soft gentle ripples, bright and clean, high-key pastel tones, vertical 9:16. Empty calm space in the middle. No people, no boats, no text, no letters, no logos.',
+    `Aerial view looking straight down at calm turquoise water over white sand, soft ripples and light caustics slowly moving, peaceful, very slow drift. ${STRIP_END}`],
   ['🖋️ حبر أسود في مية على ورق قديم',
     'Old aged parchment paper texture filling the frame, warm cream and brown tones, burnt edges, a few drops of black ink just touching the paper. Cinematic, high detail, vertical 9:16. No people, no text, no letters, no logos.',
     `Black ink blooming and swirling slowly in water over old cream parchment, soft billowing tendrils spreading from the top and bottom edges, macro cinematic, gentle slow motion. ${STRIP_END}`],

@@ -18,6 +18,7 @@ import * as AL from './audiolib.js';
 import { EMOTIONS, emotion } from './emotions.js';
 import { THUMB_SIZES, THUMB_STYLES, drawThumb } from './thumbs.js';
 import * as BR from './brand.js';
+import { PLAYER_CLOCK, PLAYER_TONES } from './player.js';
 import { SOURCES, STATUS } from './sources.js';
 import * as STY from './stories.js';
 import { pinnedOptions, withSource } from './pinned.js';
@@ -123,7 +124,7 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
   const st = playStyle();
   const reciter = findReciter(st.reciter);
   // توقيت الكلمات بيتحسب كمان مع «✨ الكلمة المفتاحية» عشان تنوّر في لحظة نطقها بالظبط
-  const wordSync = (st.wordMode && st.wordMode !== 'full') || !!st.keyGlow || !!st.handwrite;
+  const wordSync = (st.wordMode && st.wordMode !== 'full') || !!st.keyGlow || !!st.handwrite || !!st.player;
   const segs = [];
   const jobs = [];
   try { await Q.setScript(st.script); } catch { await Q.setScript('uthmani'); }
@@ -496,6 +497,7 @@ function drawFrame(seg, analyser, t = null, idle = false) {
   const st = playStyle();
   // 🖼️ Ken Burns بيتحرك في المعاينة وقت التشغيل بنفس توقيت التصدير
   const clock = player && t != null ? { t, dur: player.duration } : null;
+  PLAYER_CLOCK.t = clock ? t : null; PLAYER_CLOCK.dur = clock ? player.duration : (durCache?.duration || null);
   if (pb.prev) drawBackground(ctx, W, H, st, pb.prev, clock);
   ctx.globalAlpha = pb.alpha;
   drawBackground(ctx, W, H, st, pb.cur, clock);
@@ -3416,7 +3418,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize', 'handPace'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize', 'handPace', 'player', 'playerY', 'playerLikes'];
 
 function applyStyleToInputs() {
   const st = state.style;
@@ -3430,6 +3432,7 @@ function applyStyleToInputs() {
   if ($('#pub-tvart')) $('#pub-tvart').checked = tvOn(st);
   document.querySelectorAll('.when-sublead').forEach(e => { e.hidden = st.subCardWhen === 'after'; });
   document.querySelectorAll('.when-sheet').forEach(e => { e.hidden = !st.handSheet; });
+  document.querySelectorAll('.when-player').forEach(e => { e.hidden = !st.player; });
   syncInk(st.countInk || '');
   updateBgVisibility();
   renderReciters();
@@ -3475,6 +3478,7 @@ function setupStyle() {
   const opts = o => Object.entries(o).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   $('#textFont').innerHTML = opts(TEXT_FONTS);
   $('#textFx').innerHTML = opts(TEXT_FX);
+  $('#player').innerHTML = opts(PLAYER_TONES);
   $('#wordStyle').innerHTML = opts(WORD_STYLES);
   $('#textAnim').innerHTML = opts(TEXT_ANIM);
   $('#textZone').innerHTML = opts(ZONES); $('#textInk').innerHTML = opts(INKS);
@@ -3509,6 +3513,7 @@ function setupStyle() {
       if (k === 'bgType') updateBgVisibility();
       if (k === 'subCardWhen') document.querySelectorAll('.when-sublead').forEach(e => { e.hidden = v === 'after'; });
       if (k === 'handSheet') document.querySelectorAll('.when-sheet').forEach(e => { e.hidden = !v; });
+      if (k === 'player') { document.querySelectorAll('.when-player').forEach(e => { e.hidden = !v; }); if (v) scheduleDuration(); }
       if (k === 'textZone' && v === 'auto' && !state.style.textInk) { state.style.textInk = 'auto'; $('#textInk').value = 'auto'; }
       if (k === 'bgSwitch') { $('#bgEvery-wrap').hidden = v === 'ayah'; $('#bgEvery-lbl').textContent = v === 'custom' ? 'المدة الافتراضية (ث)' : 'كل (ث)'; }
       if (['bgSwitch', 'bgEvery'].includes(k)) renderBgList();
@@ -8302,6 +8307,29 @@ function setupPaperGallery() {
 
 // ===== 📜 ١٠٠ خلفية ورق للكتابة بخط اليد (اتولّدت بهيجزفيلد، متخزّنة في assets/handpapers/001…100) =====
 const HAND_PAPERS_N = 100;
+// 🎵 تمبليتس كارت المشغّل: شكل الكارت + خلفية (من الـ١٠٠ خلفية اللي في البرنامج أو تدرّج) — دوسة واحدة
+const PLAYER_TPLS = [
+  ['توليب أبيض', 'glass', '037', 62], ['ورق وورد', 'glass', '008', 58], ['ظل ورق شجر', 'felt', '017', 52], ['أبيض مكرمش', 'felt', '003', 52],
+  ['لافندر', 'cream', '038', 60], ['ورد بمبي', 'glass', '020', 60], ['أقحوان', 'cream', '040', 60], ['ليل كحلي', 'dark', '013', 60],
+  ['شمعة دافية', 'gold', '016', 64], ['ليل دهبي', 'gold', ['#0e1420', '#2a2f45'], 58], ['فجر هادي', 'glass', ['#f3e7d9', '#c9d6e3'], 58],
+];
+const TONE_SWATCH = { glass: 'rgba(255,255,255,.75)', dark: 'rgba(12,14,18,.7)', cream: '#faf3e5', gold: 'rgba(14,12,8,.75)', felt: '#f2eee9' };
+function setupPlayerTpls() {
+  const box = $('#pl-tpls'); if (!box) return;
+  box.innerHTML = PLAYER_TPLS.map(([name, tone, bg], i) => `<button type="button" data-pt="${i}" title="${name}" style="${Array.isArray(bg) ? `background-image:linear-gradient(${bg[0]},${bg[1]})` : `background-image:url(assets/handpapers/${bg}.thumb.jpg)`}"><i style="background:${TONE_SWATCH[tone]}"></i><span>${name}</span></button>`).join('');
+  box.onclick = async e => {
+    const b = e.target.closest('[data-pt]'); if (!b) return;
+    const [name, tone, bg, y] = PLAYER_TPLS[+b.dataset.pt];
+    try {
+      if (Array.isArray(bg)) Object.assign(state.style, { bgType: 'gradient', color1: bg[0], color2: bg[1] });
+      else { status(`⏳ بيحمّل خلفية «${name}»…`); const blob = await (await fetch(`assets/handpapers/${bg}.jpg`)).blob(); setMedia(new File([blob], `${name}.jpg`, { type: 'image/jpeg' })); }
+      Object.assign(state.style, { player: tone, playerY: y, dim: tone === 'dark' || tone === 'gold' ? 0.15 : 0, handSheet: '' });
+      applyStyleToInputs(); persist(); scheduleDuration(); refreshPreview();
+      status(`✅ «${name}» اتطبّق: كارت المشغّل + الخلفية. تقدر تغيّر الخلفية من «الخلفية» بأي صورة أو فيديو، أو تقفل الكارت من «🎵 كارت المشغّل».`);
+    } catch (err) { status('❌ ' + (err.message || err)); }
+  };
+}
+
 function setupHandPapers() {
   const html = Array.from({ length: HAND_PAPERS_N }, (_, i) => { const n = String(i + 1).padStart(3, '0'); return `<button type="button" data-hp="${n}" title="ورقة ${i + 1}"><img src="assets/handpapers/${n}.thumb.jpg" alt="" loading="lazy"><span>${i + 1}</span></button>`; }).join('');
   // بتترسم أول ما تفتح القايمة بس (عشان الصفحة ماتتقلش)
@@ -8458,6 +8486,7 @@ async function init() {
   setupPlatforms();
   setupPaperGallery();
   setupHandPapers();
+  setupPlayerTpls();
   renderSavedBgs();
   $('#saved-import').onchange = async e => {
     const files = [...e.target.files]; e.target.value = '';

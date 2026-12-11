@@ -1,0 +1,198 @@
+// 🎵 كارت المشغّل: الآية (أو الحديث/الدعاء) جوه كارت شبه مشغّل الأغاني — الكلام ماشي بالعرض مع الصوت،
+// وفوقه شريط تقدّم ووقت، وتحته قلب واسم الحساب وأسهم. اختياري (style.player فاضي = مقفول).
+export const PLAYER_TONES = {
+  '': 'من غير (الشكل العادي)',
+  glass: '🤍 زجاج فاتح (زي الصورة)',
+  dark: '🖤 زجاج غامق',
+  cream: '📜 كريمي دافي',
+  gold: '✨ غامق بدهبي',
+  felt: '🧶 ورقة قطيفة ممزّعة + أيقونات (لايك/تعليق/شير/حفظ)',
+};
+// الوقت الكلي للفيديو (التصدير والمعاينة بيحدّثوه) — لو مش معروف بيتحسب من الكارت نفسه
+export const PLAYER_CLOCK = { t: null, dur: null };
+
+const TONE = {
+  glass: { card: 'rgba(255,255,255,0.62)', edge: 'rgba(255,255,255,0.9)', ink: '#1d1b18', soft: 'rgba(29,27,24,0.55)', bar: 'rgba(29,27,24,0.22)', fill: '#1d1b18', shadow: 'rgba(0,0,0,0.18)' },
+  dark: { card: 'rgba(12,14,18,0.58)', edge: 'rgba(255,255,255,0.18)', ink: '#ffffff', soft: 'rgba(255,255,255,0.6)', bar: 'rgba(255,255,255,0.25)', fill: '#ffffff', shadow: 'rgba(0,0,0,0.4)' },
+  cream: { card: 'rgba(250,243,229,0.82)', edge: 'rgba(168,120,30,0.35)', ink: '#2b211a', soft: 'rgba(43,33,26,0.55)', bar: 'rgba(43,33,26,0.2)', fill: '#a8781e', shadow: 'rgba(60,40,10,0.2)' },
+  felt: { card: '#f2eee9', edge: 'rgba(0,0,0,0)', ink: '#141414', soft: 'rgba(20,20,20,0.6)', bar: 'rgba(20,20,20,0.2)', fill: '#141414', shadow: 'rgba(0,0,0,0.22)' },
+  gold: { card: 'rgba(14,12,8,0.66)', edge: 'rgba(231,194,90,0.55)', ink: '#f6e7b8', soft: 'rgba(246,231,184,0.6)', bar: 'rgba(231,194,90,0.25)', fill: '#e7c25a', shadow: 'rgba(0,0,0,0.45)' },
+};
+const mmss = s => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+let band = null; // كانفس صغير للشريط (عشان الأطراف تتلاشى)
+
+// تقدّم الكلام بالكلمات (كسر): من توقيت الكلمات لو موجود، وإلا بالتساوي على مدة الكارت
+function wordPos(seg, n) {
+  const age = seg.age, dur = seg.end != null && seg.start != null ? seg.end - seg.start : null;
+  const wt = seg.wordTimes;
+  if (wt?.length === n && age != null) {
+    let k = 0; while (k + 1 < n && wt[k + 1] <= age) k++;
+    if (age < wt[0]) return 0;
+    const t0 = wt[k], t1 = k + 1 < n ? wt[k + 1] : (dur ?? t0 + 0.8);
+    return k + Math.min(1, Math.max(0, (age - t0) / Math.max(0.05, t1 - t0)));
+  }
+  if (seg.wordCount != null) return Math.max(0, seg.wordCount - 0.5);
+  if (age != null && dur) return Math.min(n, (age / dur) * n);
+  return 0;
+}
+
+export function drawPlayer(ctx, W, H, seg, style, { R, unit, font, TF, handle }) {
+  const T = TONE[style.player] || TONE.glass;
+  const portrait = H > W;
+  const cw = R.w * (portrait ? 0.88 : 0.62), ch = Math.min(R.h * (portrait ? 0.14 : 0.24), cw * 0.3);
+  const cx = R.x + R.w / 2, cy = R.y + R.h * Math.max(0.2, Math.min(0.85, (Number(style.playerY) || 60) / 100));
+  const x0 = cx - cw / 2, y0 = cy - ch / 2, rad = ch * 0.12, pad = ch * 0.1;
+  ctx.save();
+  // الكارت
+  ctx.shadowColor = T.shadow; ctx.shadowBlur = 40 * unit; ctx.shadowOffsetY = 10 * unit;
+  const felt = style.player === 'felt';
+  if (felt) feltCard(ctx, x0, y0, cw, ch, unit, T.card);
+  else { ctx.fillStyle = T.card; ctx.beginPath(); ctx.roundRect(x0, y0, cw, ch, rad); ctx.fill(); }
+  ctx.shadowColor = 'transparent';
+  if (!felt) { ctx.strokeStyle = T.edge; ctx.lineWidth = Math.max(1, 1.5 * unit); ctx.stroke(); }
+
+  if (felt) { feltIcons(ctx, cx, y0, ch, cw, unit, T); }
+  // فوق: ‖ + شريط التقدّم + الوقت
+  const topY = y0 + ch * 0.17, small = Math.max(10, ch * 0.085);
+  const gt = PLAYER_CLOCK.t, gd = PLAYER_CLOCK.dur;
+  const segDur = seg.end != null && seg.start != null ? seg.end - seg.start : null;
+  const cur = gt != null && gd ? gt : (seg.age ?? 0), tot = gt != null && gd ? gd : (segDur || 0);
+  const prog = tot ? Math.min(1, cur / tot) : 0;
+  if (!felt) {
+  ctx.fillStyle = T.ink;
+  const pw = small * 0.22, ph = small * 0.9, px = x0 + cw - pad - small * 0.6; // ‖ على اليمين
+  ctx.fillRect(px - pw * 1.6, topY - ph / 2, pw, ph); ctx.fillRect(px + pw * 0.6, topY - ph / 2, pw, ph);
+  ctx.font = `${small}px ${TF}`; ctx.direction = 'ltr'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const tlab = `${mmss(cur)} / ${mmss(tot)}`;
+  ctx.fillStyle = T.soft; ctx.fillText(tlab, x0 + pad, topY);
+  const bx1 = px - small * 1.4, bx0 = x0 + pad + ctx.measureText(tlab).width + small;
+  const bw = Math.max(10, bx1 - bx0), bh = Math.max(2, ch * 0.022);
+  ctx.fillStyle = T.bar; ctx.beginPath(); ctx.roundRect(bx0, topY - bh / 2, bw, bh, bh / 2); ctx.fill();
+  // التقدّم من اليمين للشمال (عربي)
+  ctx.fillStyle = T.fill; ctx.beginPath(); ctx.roundRect(bx1 - bw * prog, topY - bh / 2, bw * prog, bh, bh / 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(bx1 - bw * prog, topY, bh * 2.4, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // النص: سطر واحد ماشي بالعرض
+  const text = String(seg.text || '').replace(/\s+/g, ' ').trim();
+  const bandX = x0 + pad * 0.6, bandW = cw - pad * 1.2, bandH = ch * (felt ? 0.62 : 0.5), bandY = y0 + ch * (felt ? 0.19 : 0.27);
+  if (text) {
+    const size = Math.round(bandH * 0.62);
+    const scale = Math.max(1, Math.min(2, W / 1080)) ;
+    const bw2 = Math.ceil(bandW), bh2 = Math.ceil(bandH);
+    if (!band || band.width !== bw2 || band.height !== bh2) band = typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: bw2, height: bh2 }) : new OffscreenCanvas(bw2, bh2);
+    const g = band.getContext('2d');
+    g.clearRect(0, 0, bw2, bh2);
+    g.font = font(size); g.textBaseline = 'middle'; g.direction = 'rtl'; g.textAlign = 'right';
+    const words = text.split(' '), sp = g.measureText(' ').width;
+    const ws = words.map(w => g.measureText(w).width);
+    const total = ws.reduce((a, b) => a + b, 0) + sp * (words.length - 1);
+    // مكان كل كلمة من اليمين
+    const starts = []; let acc = 0; for (const w of ws) { starts.push(acc); acc += w + sp; }
+    const p = wordPos(seg, words.length), k = Math.min(words.length - 1, Math.floor(p)), fr = p - k;
+    const focus = starts[k] + ws[k] * fr;                // المسافة من أول السطر للكلمة اللي بتتقال
+    const lead = bw2 * 0.38;                              // الكلمة الحالية بتقف هنا من اليمين (والجاية باينة)
+    const off = total <= bw2 * 0.92 ? -(bw2 - total) / 2 : Math.max(0, Math.min(total - bw2 * 0.94, focus - lead));
+    const right = bw2 - bw2 * 0.03 + off;
+    g.fillStyle = T.ink;
+    words.forEach((w, i) => {
+      const xr = right - starts[i];
+      if (xr < -ws[i] || xr - ws[i] > bw2 + 10) return;
+      g.globalAlpha = i <= k ? 1 : 0.55;
+      g.fillText(w, xr, bh2 * 0.56);
+    });
+    g.globalAlpha = 1;
+    // الأطراف بتتلاشى
+    g.globalCompositeOperation = 'destination-in';
+    const lg = g.createLinearGradient(0, 0, bw2, 0);
+    lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(0.06, 'rgba(0,0,0,1)'); lg.addColorStop(0.94, 'rgba(0,0,0,1)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = lg; g.fillRect(0, 0, bw2, bh2);
+    g.globalCompositeOperation = 'source-over';
+    ctx.drawImage(band, bandX, bandY);
+    void scale;
+  }
+
+  if (felt) { label(); ctx.restore(); return; }
+  // تحت: ❤ عدد + اسم الحساب / المصدر ... ››
+  const botY = y0 + ch * 0.86;
+  ctx.font = `${small}px ${TF}`; ctx.textBaseline = 'middle';
+  const hs = small * 0.95, hx = x0 + cw - pad - hs * 0.5;
+  ctx.fillStyle = '#e0245e';
+  ctx.beginPath();
+  ctx.moveTo(hx, botY + hs * 0.38);
+  ctx.bezierCurveTo(hx - hs * 0.9, botY - hs * 0.1, hx - hs * 0.45, botY - hs * 0.62, hx, botY - hs * 0.22);
+  ctx.bezierCurveTo(hx + hs * 0.45, botY - hs * 0.62, hx + hs * 0.9, botY - hs * 0.1, hx, botY + hs * 0.38);
+  ctx.fill();
+  ctx.fillStyle = T.soft; ctx.direction = 'ltr'; ctx.textAlign = 'right';
+  const likes = String(style.playerLikes ?? '25');
+  if (likes) ctx.fillText(likes, hx - hs * 0.75, botY);
+  const who = [seg.footer || '', handle ? `\u2066${handle}\u2069` : ''].filter(Boolean).join('  •  ');
+  if (who) {
+    ctx.font = `${small * 0.85}px ${TF}`; ctx.direction = 'rtl'; ctx.textAlign = 'center';
+    let w = who; while (w.length > 4 && ctx.measureText(w).width > cw * 0.55) w = w.slice(0, -2);
+    ctx.fillText(w === who ? w : w + '…', cx, botY);
+  }
+  // ‹‹ ›› على الشمال
+  ctx.strokeStyle = T.ink; ctx.lineWidth = Math.max(1.5, small * 0.12); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const ax = x0 + pad + small * 0.2, a = small * 0.32;
+  for (const dx of [0, a * 1.3]) { ctx.beginPath(); ctx.moveTo(ax + dx, botY - a); ctx.lineTo(ax + dx + a, botY); ctx.lineTo(ax + dx, botY + a); ctx.stroke(); }
+  label();
+  ctx.restore();
+  // العنوان (اسم السورة/المصدر) صغير فوق الكارت
+  function label() {
+  if (felt) return;
+  if (style.showLabel && seg.label) {
+    ctx.font = `bold ${Math.round(small * 1.15)}px ${TF}`; ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+    const lightCard = style.player === 'glass' || style.player === 'cream';
+    ctx.fillStyle = T.ink;
+    ctx.shadowColor = lightCard ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10 * unit;
+    ctx.fillText(seg.label, x0 + cw - pad * 0.4, y0 - small * 0.7);
+  }
+  }
+}
+
+// 🧶 ورقة قطيفة بأطراف ممزّعة (ثابتة — من غير عشوائية بين الفريمات)
+const rnd = n => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
+function feltCard(ctx, x, y, w, h, unit, color) {
+  const pts = [], step = 7 * unit, j = 9 * unit;
+  const side = (ax, ay, bx, by, seed) => { const L = Math.hypot(bx - ax, by - ay), n = Math.max(4, Math.round(L / step)); const nx = (by - ay) / L, ny = -(bx - ax) / L;
+    for (let i = 0; i < n; i++) { const t = i / n, o = (rnd(seed + i) - 0.5) * j + (rnd(seed + i * 3.1) > 0.85 ? j * 0.8 : 0); pts.push([ax + (bx - ax) * t + nx * o, ay + (by - ay) * t + ny * o]); } };
+  side(x, y, x + w, y, 1); side(x + w, y, x + w, y + h, 200); side(x + w, y + h, x, y + h, 400); side(x, y + h, x, y, 600);
+  ctx.save();
+  ctx.fillStyle = color; ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath(); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  // شعيرات على الأطراف + ملمس خفيف
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = Math.max(1, 1.2 * unit);
+  pts.forEach(([px, py], i) => { if (i % 2) return; const a = rnd(i * 7.7) * Math.PI * 2, l = (3 + rnd(i) * 6) * unit; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); ctx.stroke(); });
+  ctx.fillStyle = 'rgba(0,0,0,0.035)';
+  for (let i = 0; i < 260; i++) { const px = x + rnd(i * 1.37) * w, py = y + rnd(i * 2.91) * h; ctx.fillRect(px, py, 2 * unit, 2 * unit); }
+  ctx.restore();
+}
+// فوق الورقة: ⤓ ⌛ ○ 📖 — وتحتها كبسولة: ♡ 💬 ➤ 🔖 (خطوط بس)
+function feltIcons(ctx, cx, y0, ch, cw, unit, T) {
+  const s = ch * 0.2, gap = cw * 0.2, y = y0 - s * 1.15;
+  ctx.save();
+  ctx.strokeStyle = T.ink; ctx.fillStyle = T.ink; ctx.lineWidth = Math.max(1.5, s * 0.08); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const xs = [-1.5, -0.5, 0.5, 1.5].map(k => cx + k * gap);
+  // تنزيل
+  let x = xs[3]; ctx.beginPath(); ctx.moveTo(x, y - s * 0.5); ctx.lineTo(x, y + s * 0.25); ctx.moveTo(x - s * 0.25, y); ctx.lineTo(x, y + s * 0.25); ctx.lineTo(x + s * 0.25, y); ctx.moveTo(x - s * 0.55, y + s * 0.5); ctx.lineTo(x + s * 0.55, y + s * 0.5); ctx.stroke();
+  // ساعة رملية
+  x = xs[2]; ctx.beginPath(); ctx.moveTo(x - s * 0.35, y - s * 0.5); ctx.lineTo(x + s * 0.35, y - s * 0.5); ctx.lineTo(x - s * 0.35, y + s * 0.5); ctx.lineTo(x + s * 0.35, y + s * 0.5); ctx.closePath(); ctx.stroke();
+  // دايرة
+  x = xs[1]; ctx.beginPath(); ctx.arc(x, y, s * 0.45, 0, Math.PI * 2); ctx.stroke();
+  // كتاب مفتوح
+  x = xs[0]; ctx.beginPath(); ctx.rect(x - s * 0.55, y - s * 0.45, s * 1.1, s * 0.9); ctx.moveTo(x, y - s * 0.45); ctx.lineTo(x, y + s * 0.45); ctx.stroke();
+  // الكبسولة تحت
+  const pw = cw * 0.42, ph = ch * 0.2, py = y0 + ch + ph * 0.95, px = cx - pw / 2, is = ph * 0.42;
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.roundRect(px, py - ph / 2, pw, ph, ph / 2); ctx.fill(); ctx.stroke();
+  const ix = k => px + pw * (0.2 + k * 0.2);
+  // قلب
+  let hx = ix(0); ctx.beginPath(); ctx.moveTo(hx, py + is * 0.45); ctx.bezierCurveTo(hx - is, py - is * 0.05, hx - is * 0.5, py - is * 0.75, hx, py - is * 0.25); ctx.bezierCurveTo(hx + is * 0.5, py - is * 0.75, hx + is, py - is * 0.05, hx, py + is * 0.45); ctx.stroke();
+  // تعليق
+  hx = ix(1); ctx.beginPath(); ctx.arc(hx, py - is * 0.05, is * 0.48, 0.65 * Math.PI, 2.55 * Math.PI); ctx.lineTo(hx - is * 0.45, py + is * 0.5); ctx.closePath(); ctx.stroke();
+  // إرسال
+  hx = ix(2); ctx.beginPath(); ctx.moveTo(hx - is * 0.5, py - is * 0.45); ctx.lineTo(hx + is * 0.5, py - is * 0.45); ctx.lineTo(hx, py + is * 0.5); ctx.closePath(); ctx.moveTo(hx, py + is * 0.5); ctx.lineTo(hx - is * 0.05, py - is * 0.1); ctx.stroke();
+  // حفظ
+  hx = ix(3); ctx.beginPath(); ctx.moveTo(hx - is * 0.35, py + is * 0.5); ctx.lineTo(hx - is * 0.35, py - is * 0.5); ctx.lineTo(hx + is * 0.35, py - is * 0.5); ctx.lineTo(hx + is * 0.35, py + is * 0.5); ctx.lineTo(hx, py + is * 0.2); ctx.closePath(); ctx.stroke();
+  ctx.restore();
+}
