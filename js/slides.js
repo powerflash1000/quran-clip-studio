@@ -1,5 +1,5 @@
 import { drawMask, maskPath } from './masks.js';
-import { drawPlayer } from './player.js';
+import { drawPlayer, drawPlushCard, drawKnitFrame } from './player.js';
 import { lookLayers, lookVignette, drawBrand, drawBumper, drawCardTrans } from './brand.js';
 import { currentZone, ZONE_SRC, SAFE_UI, safeUIOn, textBgLum } from './zone.js';
 import { keysFor, tokens as keyTokens, KEY_CATS } from './keywords.js';
@@ -50,6 +50,8 @@ export const TEXT_FX = {
   neon: 'نيون',
   card: 'كارت شفاف ورا النص',
   band: 'شريط ملوّن ورا النص',
+  plush: '🧸 كارت قطيفة/فرو ورا النص (حبر غامق)',
+  knit: '🧶 برواز كروشيه ورا النص (حبر غامق)',
 };
 // 🏷️ شكل الكلمة اللي بتتقال (مع «كلمة كلمة» / «تظليل» / «كلمتين تلاتة» / «كلمة واحدة») — زي ترجمات الريلز
 export const WORD_STYLES = {
@@ -1245,6 +1247,12 @@ export function drawOverlay(ctx, W, H, seg, style) {
   }
   // كارت أو شريط ورا النص
   const fx = style.textFx || '';
+  if ((fx === 'plush' || fx === 'knit') && !live) {
+    const ph = 46 * unit, bx = padX - 34 * unit, bw = boxW + 68 * unit;
+    if (fx === 'plush') drawPlushCard(ctx, bx, y - ph, bw, total + ph * 2, unit, style.plushColor || 'cream', { rim: style.plushRim ? 'rgba(0,0,0,0.22)' : '' });
+    else drawKnitFrame(ctx, bx, y - ph, bw, total + ph * 2, unit, style.plushColor === 'cream' ? 'pink' : (style.plushColor || 'pink'));
+    ctx.shadowColor = 'rgba(255,255,255,0.35)'; ctx.shadowBlur = 2 * unit; ctx.shadowOffsetY = 1 * unit;
+  }
   if ((fx === 'card' || fx === 'band') && !live) {
     const ph = 34 * unit, bh = total + ph * 2, by = y - ph;
     const saved = [ctx.shadowColor, ctx.shadowBlur];
@@ -1257,7 +1265,7 @@ export function drawOverlay(ctx, W, H, seg, style) {
     [ctx.shadowColor, ctx.shadowBlur] = saved;
   }
   ctx.font = mainFont(main.size);
-  ctx.fillStyle = fx === 'band' ? bandInk(style.accent) : style.textColor;
+  ctx.fillStyle = fx === 'band' ? bandInk(style.accent) : fx === 'plush' || fx === 'knit' ? (style.plushInk || '#17130f') : style.textColor;
   if (fx === 'outline') PAINT = { stroke: Math.max(3, main.size * 0.09), strokeColor: 'rgba(0,0,0,0.9)' };
   if (fx === 'glow') { ctx.shadowColor = style.accent; ctx.shadowBlur = 34 * unit; ctx.shadowOffsetY = 0; }
   if (fx === 'neon') { ctx.shadowColor = style.accent; ctx.shadowBlur = 26 * unit; ctx.shadowOffsetY = 0; PAINT = { stroke: Math.max(2, main.size * 0.05), strokeColor: style.accent, noShadowFill: false }; ctx.fillStyle = '#ffffff'; }

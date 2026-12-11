@@ -7,6 +7,7 @@ export const PLAYER_TONES = {
   cream: '📜 كريمي دافي',
   gold: '✨ غامق بدهبي',
   felt: '🧶 ورقة قطيفة ممزّعة + أيقونات (لايك/تعليق/شير/حفظ)',
+  plush: '🧸 كارت قطيفة/فرو ناعم (من غير أزرار)',
 };
 // الوقت الكلي للفيديو (التصدير والمعاينة بيحدّثوه) — لو مش معروف بيتحسب من الكارت نفسه
 export const PLAYER_CLOCK = { t: null, dur: null };
@@ -15,6 +16,7 @@ const TONE = {
   glass: { card: 'rgba(255,255,255,0.62)', edge: 'rgba(255,255,255,0.9)', ink: '#1d1b18', soft: 'rgba(29,27,24,0.55)', bar: 'rgba(29,27,24,0.22)', fill: '#1d1b18', shadow: 'rgba(0,0,0,0.18)' },
   dark: { card: 'rgba(12,14,18,0.58)', edge: 'rgba(255,255,255,0.18)', ink: '#ffffff', soft: 'rgba(255,255,255,0.6)', bar: 'rgba(255,255,255,0.25)', fill: '#ffffff', shadow: 'rgba(0,0,0,0.4)' },
   cream: { card: 'rgba(250,243,229,0.82)', edge: 'rgba(168,120,30,0.35)', ink: '#2b211a', soft: 'rgba(43,33,26,0.55)', bar: 'rgba(43,33,26,0.2)', fill: '#a8781e', shadow: 'rgba(60,40,10,0.2)' },
+  plush: { card: '#f3ece2', edge: 'rgba(0,0,0,0)', ink: '#17130f', soft: 'rgba(23,19,15,0.6)', bar: 'rgba(23,19,15,0.2)', fill: '#17130f', shadow: 'rgba(0,0,0,0.2)' },
   felt: { card: '#f2eee9', edge: 'rgba(0,0,0,0)', ink: '#141414', soft: 'rgba(20,20,20,0.6)', bar: 'rgba(20,20,20,0.2)', fill: '#141414', shadow: 'rgba(0,0,0,0.22)' },
   gold: { card: 'rgba(14,12,8,0.66)', edge: 'rgba(231,194,90,0.55)', ink: '#f6e7b8', soft: 'rgba(246,231,184,0.6)', bar: 'rgba(231,194,90,0.25)', fill: '#e7c25a', shadow: 'rgba(0,0,0,0.45)' },
 };
@@ -45,13 +47,14 @@ export function drawPlayer(ctx, W, H, seg, style, { R, unit, font, TF, handle })
   ctx.save();
   // الكارت
   ctx.shadowColor = T.shadow; ctx.shadowBlur = 40 * unit; ctx.shadowOffsetY = 10 * unit;
-  const felt = style.player === 'felt';
-  if (felt) feltCard(ctx, x0, y0, cw, ch, unit, T.card);
+  const plush = style.player === 'plush', felt = style.player === 'felt' || plush;
+  if (plush) drawPlushCard(ctx, x0, y0, cw, ch, unit, style.plushColor || 'cream', { rim: style.plushRim ? 'rgba(0,0,0,0.25)' : '' });
+  else if (felt) feltCard(ctx, x0, y0, cw, ch, unit, T.card);
   else { ctx.fillStyle = T.card; ctx.beginPath(); ctx.roundRect(x0, y0, cw, ch, rad); ctx.fill(); }
   ctx.shadowColor = 'transparent';
   if (!felt) { ctx.strokeStyle = T.edge; ctx.lineWidth = Math.max(1, 1.5 * unit); ctx.stroke(); }
 
-  if (felt) { feltIcons(ctx, cx, y0, ch, cw, unit, T); }
+  if (felt && !plush) { feltIcons(ctx, cx, y0, ch, cw, unit, T); }
   // فوق: ‖ + شريط التقدّم + الوقت
   const topY = y0 + ch * 0.17, small = Math.max(10, ch * 0.085);
   const gt = PLAYER_CLOCK.t, gd = PLAYER_CLOCK.dur;
@@ -194,5 +197,89 @@ function feltIcons(ctx, cx, y0, ch, cw, unit, T) {
   hx = ix(2); ctx.beginPath(); ctx.moveTo(hx - is * 0.5, py - is * 0.45); ctx.lineTo(hx + is * 0.5, py - is * 0.45); ctx.lineTo(hx, py + is * 0.5); ctx.closePath(); ctx.moveTo(hx, py + is * 0.5); ctx.lineTo(hx - is * 0.05, py - is * 0.1); ctx.stroke();
   // حفظ
   hx = ix(3); ctx.beginPath(); ctx.moveTo(hx - is * 0.35, py + is * 0.5); ctx.lineTo(hx - is * 0.35, py - is * 0.5); ctx.lineTo(hx + is * 0.35, py - is * 0.5); ctx.lineTo(hx + is * 0.35, py + is * 0.5); ctx.lineTo(hx, py + is * 0.2); ctx.closePath(); ctx.stroke();
+  ctx.restore();
+}
+
+// 🧸 كارت قطيفة / فرو ناعم (زي البطاقات المطرّزة): أطراف شعيرات طالعة لبرة + ملمس جوه — ثابت من غير عشوائية بين الفريمات
+export const PLUSH_COLORS = { cream: ['#f3ece2', '#d9cdbd'], white: ['#fbfaf8', '#dedbd6'], pink: ['#f7e3e8', '#e3b9c4'], blue: ['#e6eef7', '#b9cbe0'], sage: ['#e8eee4', '#c3d0bb'] };
+const rr = n => { const x = Math.sin(n * 78.233 + 1.7) * 43758.5453; return x - Math.floor(x); };
+export function drawPlushCard(ctx, x, y, w, h, unit, color = 'cream', { rim = '' } = {}) {
+  const [base, deep] = PLUSH_COLORS[color] || PLUSH_COLORS.cream;
+  const r = Math.min(h * 0.22, 40 * unit), f = 13 * unit;
+  ctx.save();
+  // ضل ناعم تحت الكارت
+  ctx.shadowColor = 'rgba(0,0,0,0.22)'; ctx.shadowBlur = 26 * unit; ctx.shadowOffsetY = 10 * unit;
+  ctx.fillStyle = base; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  // نور من فوق وضل خفيف تحت (إحساس إنها منفوخة)
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.08)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
+  // ملمس الوبر جوه
+  ctx.lineCap = 'round';
+  const N = Math.min(5000, Math.round(w * h / (60 * unit * unit)));
+  for (const [col, lw, k0] of [[deep, 1.1, 0], ['#ffffff', 1, 0.5]]) {
+    ctx.strokeStyle = col; ctx.globalAlpha = col === '#ffffff' ? 0.55 : 0.36; ctx.lineWidth = lw * unit; ctx.beginPath();
+    for (let i = 0; i < N / 2; i++) {
+      const s = i * 2 + k0 * 7, px = x + 6 * unit + rr(s) * (w - 12 * unit), py = y + 6 * unit + rr(s + 0.31) * (h - 12 * unit), a = rr(s + 0.77) * Math.PI * 2, l = (2 + rr(s + 0.9) * 4) * unit;
+      ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l);
+    }
+    ctx.stroke();
+  }
+  // شعيرات الأطراف طالعة لبرة
+  const per = 2 * (w + h), M = Math.round(per / (2.4 * unit));
+  const at = t => { // نقطة على المحيط (تقريبي للمستطيل) + اتجاه لبرة
+    let d = t * per;
+    if (d < w) return [x + d, y, 0, -1]; d -= w;
+    if (d < h) return [x + w, y + d, 1, 0]; d -= h;
+    if (d < w) return [x + w - d, y + h, 0, 1]; d -= w;
+    return [x, y + h - d, -1, 0];
+  };
+  for (const [col, al] of [[deep, 0.55], [base, 0.95], ['#ffffff', 0.6]]) {
+    ctx.strokeStyle = col; ctx.globalAlpha = al; ctx.lineWidth = 1.3 * unit; ctx.beginPath();
+    for (let i = 0; i < M; i++) {
+      const s = i * 3.1 + al * 11, [px, py, nx, ny] = at(i / M);
+      // الأركان مدوّرة: نقرّب النقطة لجوه عند الركن
+      const cxp = Math.min(Math.max(px, x + r), x + w - r), cyp = Math.min(Math.max(py, y + r), y + h - r);
+      const dx = px - cxp, dy = py - cyp, dd = Math.hypot(dx, dy);
+      let qx = px, qy = py, ox = nx, oy = ny;
+      if (dd > r) { qx = cxp + dx / dd * r; qy = cyp + dy / dd * r; ox = dx / dd; oy = dy / dd; }
+      const a = Math.atan2(oy, ox) + (rr(s) - 0.5) * 1.3, l = f * (0.35 + rr(s + 0.5) * 0.9);
+      const sx = qx - ox * 3 * unit, sy = qy - oy * 3 * unit;
+      ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(a) * l, sy + Math.sin(a) * l);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // حرف مطرّز (اختياري): خط غُرَز حوالين الكارت
+  if (rim) {
+    ctx.strokeStyle = rim; ctx.lineWidth = 2.2 * unit; ctx.setLineDash([7 * unit, 5 * unit]);
+    ctx.beginPath(); ctx.roundRect(x + 10 * unit, y + 10 * unit, w - 20 * unit, h - 20 * unit, Math.max(4, r - 8 * unit)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+// 🧶 برواز كروشيه/تريكو (زي شريط البحث الوردي): حبل مجدول حوالين كبسولة فاتحة
+export function drawKnitFrame(ctx, x, y, w, h, unit, color = 'pink') {
+  const [base, deep] = PLUSH_COLORS[color] || PLUSH_COLORS.pink;
+  const r = h / 2, t = Math.max(6 * unit, h * 0.14);
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = 16 * unit; ctx.shadowOffsetY = 6 * unit;
+  ctx.fillStyle = deep; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = base; ctx.beginPath(); ctx.roundRect(x + t, y + t, w - 2 * t, h - 2 * t, r - t); ctx.fill();
+  // غُرَز الحبل: شَرط مايلة على طول البرواز
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.4 * unit; ctx.beginPath();
+  const per = 2 * (w - 2 * r) + 2 * Math.PI * r, n = Math.round(per / (5 * unit));
+  for (let i = 0; i < n; i++) {
+    let d = i / n * per, px, py, nx, ny;
+    const L = w - 2 * r;
+    if (d < L) { px = x + r + d; py = y; nx = 0; ny = -1; }
+    else if ((d -= L) < Math.PI * r) { const a = -Math.PI / 2 + d / r; px = x + w - r + Math.cos(a) * r; py = y + r + Math.sin(a) * r; nx = Math.cos(a); ny = Math.sin(a); }
+    else if ((d -= Math.PI * r) < L) { px = x + w - r - d; py = y + h; nx = 0; ny = 1; }
+    else { d -= L; const a = Math.PI / 2 + d / r; px = x + r + Math.cos(a) * r; py = y + r + Math.sin(a) * r; nx = Math.cos(a); ny = Math.sin(a); }
+    const ix = px - nx * t, iy = py - ny * t, tx = -ny, ty = nx;
+    ctx.moveTo(ix + tx * 2 * unit, iy + ty * 2 * unit); ctx.lineTo(px - tx * 2 * unit, py - ty * 2 * unit);
+  }
+  ctx.stroke();
   ctx.restore();
 }

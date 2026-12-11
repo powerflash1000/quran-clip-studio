@@ -223,6 +223,19 @@ After the image, also give me one short video prompt (8 seconds, very slow camer
 // [الاسم، برومبت الصورة (أول فريم)، برومبت الفيديو (Veo / Flow)]
 const STRIP_END = 'Keep the center of the frame a little calmer so the verse text stays readable. Vertical 9:16, 8 seconds, slow and seamless so it can loop. No people, no text, no letters, no logos.';
 export const STRIP_BGS = [
+  // 🧸 قطيفة وكروشيه: الكارت في النص فاضي خالص — البرنامج هو اللي بيكتب الآية عليه (الأدوات بتبوّظ الكتابة العربي)
+  ['🌷 توليب كروشيه بمبي + كارت قطيفة فاضي',
+    'Two soft pink knitted crochet tulips with long knitted stems on a pale pink embossed paper background with subtle floral relief patterns and small felt dots, in the center a completely blank cream plush fluffy patch card with a pink knitted rope border, and above it a blank pink knitted pill-shaped bar, soft studio light, cozy handmade 3D textile style, pastel pink, vertical 9:16. The card and the bar are completely empty: no text, no letters, no symbols. No people, no logos.',
+    `Two pink knitted crochet tulips gently swaying, tiny wool fibers catching soft light, the blank cream plush card in the center stays still and empty, very slow push-in, cozy and calm. The card stays empty. ${STRIP_END}`],
+  ['💙 ورد فرو لبني + كارت قطيفة وختم شمع',
+    'Fluffy light-blue faux-fur flowers with grey pompom centers and thin silver grass stems arranged vertically on a soft powder-blue background with gentle bokeh, small navy pompoms, in the middle a completely blank white plush felt card with stitched wavy edges and a navy wax seal on its top edge, soft dreamy light, elegant 3D textile style, vertical 9:16. The card is completely empty: no text, no letters, no symbols. No people, no logos.',
+    `Fluffy blue faux-fur flowers trembling very slightly, soft bokeh lights drifting, tiny sparkles, the blank white felt card with the navy wax seal stays still and empty, very slow push-in. The card stays empty. ${STRIP_END}`],
+  ['🤍 شريط فرو كريمي بزخرفة زرقا',
+    'A soft beige felt background with a long horizontal cream fluffy faux-fur banner whose two ends are decorated with small blue and white Islamic geometric tile ornaments, and a second wider blank cream fur patch below it with small crescent ornaments at both ends, clean minimal luxurious 3D textile style, soft even light, vertical 9:16. Both banners are completely empty: no text, no letters, no symbols. No people, no logos.',
+    `Soft cream fur banners on beige felt, the fur fibers moving very slightly as if touched by a light breeze, soft light slowly shifting, minimal and calm, almost still. Both banners stay empty. ${STRIP_END}`],
+  ['🧶 خلفية تريكو هادية (من غير كارت)',
+    'Close-up of soft hand-knitted wool fabric in a calm pastel color, chunky cable-knit pattern, fluffy fibers, soft diffused daylight, cozy and clean, vertical 9:16. Empty calm space in the middle. No people, no text, no letters, no logos.',
+    `Soft hand-knitted wool fabric, fluffy fibers catching soft light that slowly shifts across the cable pattern, cozy and calm, almost still. ${STRIP_END}`],
   // 🎵 خلفيات تنفع مع «كارت المشغّل» (فاتحة وهادية والنص بيبقى جوه الكارت)
   ['🌷 توليب أبيض بالندى على حيطة منقوشة',
     'A single white tulip with fresh dew drops on its petals, standing in front of a soft white wall with an embossed relief pattern of large leaves, warm late-afternoon sunlight casting gentle leaf shadows across the wall, airy, clean and elegant, soft focus background, cinematic, vertical 9:16. Empty calm space across the middle of the frame. No people, no text, no letters, no logos.',
