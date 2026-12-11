@@ -8309,6 +8309,15 @@ function setupPaperGallery() {
 const HAND_PAPERS_N = 100;
 // 🎵 تمبليتس كارت المشغّل: شكل الكارت + خلفية (من الـ١٠٠ خلفية اللي في البرنامج أو تدرّج) — دوسة واحدة
 const PLAYER_TPLS = [
+  // خلفيات Higgsfield فيها كارت قطيفة فاضي: الآية بتتكتب جوه الكارت بالظبط (textZone 'box')
+  ['🧸 توليب كروشيه', '', 'assets/playerbg/01', 0, { x0: 0.13, y0: 0.34, x1: 0.87, y1: 0.58 }],
+  ['🧸 ورد فرو لبني', '', 'assets/playerbg/02', 0, { x0: 0.18, y0: 0.33, x1: 0.82, y1: 0.66 }],
+  ['🧸 شريط فرو بزخرفة', '', 'assets/playerbg/03', 0, { x0: 0.2, y0: 0.435, x1: 0.8, y1: 0.555 }],
+  ['🧸 ورقة لباد وورق شجر', '', 'assets/playerbg/04', 0, { x0: 0.14, y0: 0.31, x1: 0.86, y1: 0.65 }],
+  ['🧸 كروشيه أخضر', '', 'assets/playerbg/05', 0, { x0: 0.16, y0: 0.27, x1: 0.85, y1: 0.72 }],
+  ['🧸 قطيفة لافندر', '', 'assets/playerbg/06', 0, { x0: 0.16, y0: 0.27, x1: 0.84, y1: 0.72 }],
+  ['🌷 توليب على حيطة', 'glass', 'assets/playerbg/07', 45], ['🌲 غابة ضباب', 'glass', 'assets/playerbg/08', 52], ['☁️ سحاب', 'glass', 'assets/playerbg/09', 50],
+  ['🏔️ بحيرة الفجر', 'glass', 'assets/playerbg/10', 30], ['🫒 زيتون ورخام', 'plush', 'assets/playerbg/11', 55], ['🌙 هلال وصحرا', 'gold', 'assets/playerbg/12', 50],
   ['توليب أبيض', 'glass', '037', 62], ['ورق وورد', 'glass', '008', 58], ['ظل ورق شجر', 'felt', '017', 52], ['أبيض مكرمش', 'felt', '003', 52],
   ['لافندر', 'cream', '038', 60], ['ورد بمبي', 'glass', '020', 60], ['أقحوان', 'cream', '040', 60], ['ليل كحلي', 'dark', '013', 60],
   ['شمعة دافية', 'gold', '016', 64], ['ليل دهبي', 'gold', ['#0e1420', '#2a2f45'], 58], ['فجر هادي', 'glass', ['#f3e7d9', '#c9d6e3'], 58],
@@ -8316,14 +8325,16 @@ const PLAYER_TPLS = [
 const TONE_SWATCH = { glass: 'rgba(255,255,255,.75)', dark: 'rgba(12,14,18,.7)', cream: '#faf3e5', gold: 'rgba(14,12,8,.75)', felt: '#f2eee9' };
 function setupPlayerTpls() {
   const box = $('#pl-tpls'); if (!box) return;
-  box.innerHTML = PLAYER_TPLS.map(([name, tone, bg], i) => `<button type="button" data-pt="${i}" title="${name}" style="${Array.isArray(bg) ? `background-image:linear-gradient(${bg[0]},${bg[1]})` : `background-image:url(assets/handpapers/${bg}.thumb.jpg)`}"><i style="background:${TONE_SWATCH[tone]}"></i><span>${name}</span></button>`).join('');
+  const src = bg => (bg.includes('/') ? bg : `assets/handpapers/${bg}`);
+  box.innerHTML = PLAYER_TPLS.map(([name, tone, bg], i) => `<button type="button" data-pt="${i}" title="${name}" style="${Array.isArray(bg) ? `background-image:linear-gradient(${bg[0]},${bg[1]})` : `background-image:url(${src(bg)}.thumb.jpg)`}">${tone ? `<i style="background:${TONE_SWATCH[tone]}"></i>` : ''}<span>${name}</span></button>`).join('');
   box.onclick = async e => {
     const b = e.target.closest('[data-pt]'); if (!b) return;
-    const [name, tone, bg, y] = PLAYER_TPLS[+b.dataset.pt];
+    const [name, tone, bg, y, zbox] = PLAYER_TPLS[+b.dataset.pt];
     try {
       if (Array.isArray(bg)) Object.assign(state.style, { bgType: 'gradient', color1: bg[0], color2: bg[1] });
-      else { status(`⏳ بيحمّل خلفية «${name}»…`); const blob = await (await fetch(`assets/handpapers/${bg}.jpg`)).blob(); setMedia(new File([blob], `${name}.jpg`, { type: 'image/jpeg' })); }
-      Object.assign(state.style, { player: tone, playerY: y, dim: tone === 'dark' || tone === 'gold' ? 0.15 : 0, handSheet: '' });
+      else { status(`⏳ بيحمّل خلفية «${name}»…`); const blob = await (await fetch(`${src(bg)}.jpg`)).blob(); setMedia(new File([blob], `${name}.jpg`, { type: 'image/jpeg' })); }
+      if (zbox) Object.assign(state.style, { player: '', textZone: 'box', zoneBox: zbox, textInk: '', textColor: '#2b211a', subColor: '#4d4036', accent: '#8a6a3a', textFx: '', dim: 0, handSheet: '', ...(zbox.y1 - zbox.y0 < 0.15 ? { showLabel: false, showFooter: false } : {}) });
+      else Object.assign(state.style, { player: tone, playerY: y, dim: tone === 'dark' || tone === 'gold' ? 0.15 : 0, handSheet: '', ...(state.style.textZone === 'box' ? { textZone: '' } : {}) });
       applyStyleToInputs(); persist(); scheduleDuration(); refreshPreview();
       status(`✅ «${name}» اتطبّق: كارت المشغّل + الخلفية. تقدر تغيّر الخلفية من «الخلفية» بأي صورة أو فيديو، أو تقفل الكارت من «🎵 كارت المشغّل».`);
     } catch (err) { status('❌ ' + (err.message || err)); }

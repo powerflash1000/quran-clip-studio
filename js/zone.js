@@ -5,6 +5,7 @@ export const ZONES = {
   '': 'النص (العادي)',
   auto: '🪄 تلقائي — أهدى مساحة في الخلفية',
   top: 'فوق', bottom: 'تحت', right: 'يمين', left: 'شمال',
+  box: '📦 جوه الكارت اللي في الخلفية (من التمبليت)',
 };
 export const INKS = { '': 'ألواني أنا', auto: '🪄 تلقائي حسب الخلفية' };
 
@@ -196,6 +197,8 @@ export const safeUIOn = (style, W, H) => H > W && style?.safeUI !== false;
 export function currentZone(style, W, H) {
   const z = style?.textZone;
   if (!z) return null;
+  // 📦 جوه كارت مرسوم في الخلفية (من تمبليتس المشغّل/القطيفة): مساحة ثابتة بالظبط ومن غير تعديل الأمان
+  if (z === 'box') return style.zoneBox ? { lum: 0.9, ...style.zoneBox } : null;
   const r = z === 'auto' ? analyzeZone(ZONE_SRC.el, W, H) : FIXED[z] || null;
   if (!r || !safeUIOn(style, W, H)) return r;
   const c = { ...r, x0: Math.max(r.x0, SAFE_UI.x0), x1: Math.min(r.x1, SAFE_UI.x1), y1: Math.min(r.y1, SAFE_UI.y1) };
