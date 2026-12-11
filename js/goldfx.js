@@ -56,7 +56,7 @@ export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, m
     const sy = bot - (((age * sp * unit) + ph * (bot - top + 200 * unit)) % (bot - top + 200 * unit)) + 60 * unit;
     const R = (90 + rr(s + 5) * 120) * unit;
     const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, R);
-    gr.addColorStop(0, 'rgba(255,214,150,0.10)'); gr.addColorStop(1, 'rgba(255,214,150,0)');
+    gr.addColorStop(0, 'rgba(255,190,100,0.05)'); gr.addColorStop(1, 'rgba(255,170,60,0)');
     ctx.fillStyle = gr; ctx.fillRect(sx - R, sy - R, R * 2, R * 2);
   }
   ctx.globalCompositeOperation = 'source-over';
@@ -103,7 +103,7 @@ export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, m
     }
     // الراس
     const hd = headAt(p); const sw = swirl(Math.min(age, lastT), 0);
-    const R = size * 0.72;
+    const R = size * 0.5;
     const hg = ctx.createRadialGradient(hd.x + sw.dx, hd.y + sw.dy, 0, hd.x + sw.dx, hd.y + sw.dy, R);
     hg.addColorStop(0, `rgba(255,255,240,${0.95 * fade})`); hg.addColorStop(0.18, `rgba(255,214,110,${0.75 * fade})`); hg.addColorStop(1, 'rgba(255,170,40,0)');
     ctx.fillStyle = hg; ctx.fillRect(hd.x - R, hd.y - R, R * 2, R * 2);
@@ -137,6 +137,7 @@ function drawGoldSmoke(ctx, lines, cx, y, size, lineH, seg, font, unit) {
     key1 = k;
   }
   const wt = seg.wordTimes, t0 = wt?.length ? wt[0] : 0.4;
+  const maxW = Math.max(...ws), bottomY = ly(lines.length - 1);
   const pAt = t => progAt(seg, t, nWords);
   const onText = q => { let r = q * total; for (let i = 0; i < lines.length; i++) { if (r <= ws[i] || i === lines.length - 1) return { x: cx + ws[i] / 2 - Math.min(ws[i], r), y: ly(i) }; r -= ws[i]; } return { x: cx, y: ly(0) }; };
   // آخر لحظة كتابة
@@ -144,15 +145,15 @@ function drawGoldSmoke(ctx, lines, cx, y, size, lineH, seg, font, unit) {
   const sm = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
   // مكان راس الدخان في أي وقت: تجوال حر في الهوا + انجذاب للكلمة اللي بتتكتب (بيبعد ويرجع)
   const head = t => {
-    const wx = VW / 2 + Math.sin(t * 0.9 + 1.3) * VW * 0.3 + Math.sin(t * 2.3) * VW * 0.08;
-    const wy = VH * 0.5 + Math.cos(t * 0.7) * VH * 0.18 + Math.sin(t * 1.9 + 0.7) * VH * 0.06;
-    const pull = sm((t - (t0 - 0.9)) / 0.9) * (1 - sm((t - tEnd) / 1.2));
+    const wx = cx + Math.sin(t * 0.9 + 1.3) * VW * 0.24 + Math.sin(t * 2.3) * VW * 0.06;
+    const wy = (y + bottomY) / 2 + Math.cos(t * 0.7) * VH * 0.14 + Math.sin(t * 1.9 + 0.7) * VH * 0.05;
+    const pull = sm((t - (t0 - 0.5)) / 0.5) * (1 - sm((t - tEnd) / 1.2));
     const swoop = 0.55 + 0.45 * Math.cos(t * 2.1);           // بيقرّب ويبعد
-    const w = pull * (0.35 + 0.6 * swoop);
+    const w = pull * (0.55 + 0.45 * swoop);
     const tp = onText(pAt(t));
     const lx = tp.x + Math.sin(t * 5.3) * 40 * unit, lyy = tp.y - size * 0.2 + Math.cos(t * 4.1) * 30 * unit;
     // البداية: بيطلع من نقطة تحت النص
-    const birth = sm(t / 0.8), bx = VW / 2, by = VH * 0.72;
+    const birth = sm(t / 0.5), bx = cx + maxW * 0.35, by = bottomY + size * 2.5;
     const x = (wx * (1 - w) + lx * w), yy = (wy * (1 - w) + lyy * w);
     return { x: bx + (x - bx) * birth, y: by + (yy - by) * birth };
   };
@@ -161,16 +162,16 @@ function drawGoldSmoke(ctx, lines, cx, y, size, lineH, seg, font, unit) {
   ctx.globalCompositeOperation = 'screen';
   if (fadeAll > 0) for (let s = 0; s < 80; s++) {
     const dt = s * 0.035 + 0.02, tb = age - dt; if (tb < 0) continue;
-    const h = head(tb), R = (8 + dt * 55 + rr(s) * 10) * unit;
+    const h = head(tb), R = (6 + dt * 38 + rr(s) * 8) * unit;
     const px = h.x + (rr(s + 1) - 0.5) * dt * 60 * unit, py = h.y - dt * 25 * unit + (rr(s + 2) - 0.5) * dt * 30 * unit;
-    const al = 0.11 * (1 - dt / 2.8) * fadeAll; if (al <= 0) continue;
+    const al = 0.075 * (1 - dt / 2.8) * fadeAll; if (al <= 0) continue;
     const gr = ctx.createRadialGradient(px, py, 0, px, py, R);
-    gr.addColorStop(0, `rgba(255,224,160,${al})`); gr.addColorStop(1, 'rgba(255,224,160,0)');
+    gr.addColorStop(0, `rgba(255,196,96,${al})`); gr.addColorStop(1, 'rgba(255,170,60,0)');
     ctx.fillStyle = gr; ctx.fillRect(px - R, py - R, R * 2, R * 2);
   }
   ctx.globalCompositeOperation = 'source-over';
   // الكلام: اللي اتكتب واضح، وآخر حتة لسه طالعة من الدخان (مغبّشة وشفافة)
-  const p = pAt(age), rev = p * total, soft = size * 1.6;
+  const p = pAt(age - 0.12), rev = p * total, soft = size * 1.6;
   const reveal = (from, to, blur, alpha) => {
     const g2 = L2.getContext('2d'); g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, W, H);
     g2.save(); g2.setTransform(m); g2.beginPath(); let r = 0, any = false;
@@ -187,15 +188,21 @@ function drawGoldSmoke(ctx, lines, cx, y, size, lineH, seg, font, unit) {
     for (let j = 0; j < 3; j++) {
       const N = 46, pts = [];
       for (let n = 0; n <= N; n++) { const lag = n / N * 1.1, t = Math.max(0, age - lag), h = head(t); const o = Math.sin(lag * 9 + j * 2.1 + t * 3) * (4 + lag * 26) * unit; pts.push({ x: h.x + o * 0.8, y: h.y + o, w: 1 - n / N }); }
-      ctx.shadowColor = 'rgba(255,170,50,0.9)'; ctx.shadowBlur = 16 * unit;
+      ctx.shadowColor = 'rgba(255,170,50,0.95)'; ctx.shadowBlur = 24 * unit;
       for (let n = 1; n < pts.length; n++) {
         const a = pts[n].w * fadeAll * (j ? 0.45 : 0.85);
         ctx.strokeStyle = `rgba(255,${190 + Math.round(55 * pts[n].w)},${110 + Math.round(90 * pts[n].w)},${a})`;
-        ctx.lineWidth = (j ? 1.4 : 3) * unit + pts[n].w * (j ? 3 : 8) * unit;
+        ctx.lineWidth = (j ? 1.6 : 4) * unit + pts[n].w * (j ? 4 : 14) * unit;
         ctx.beginPath(); ctx.moveTo(pts[n - 1].x, pts[n - 1].y); ctx.lineTo(pts[n].x, pts[n].y); ctx.stroke();
       }
     }
     ctx.shadowBlur = 0;
+    { // قلب أبيض منوّر جوه الشريط
+      let prev = null;
+      for (let n = 0; n <= 30; n++) { const lag = n / 30 * 0.55, t = Math.max(0, age - lag), h = head(t), o = Math.sin(lag * 9 + t * 3) * (4 + lag * 26) * unit, pt = { x: h.x + o * 0.8, y: h.y + o };
+        if (prev) { ctx.strokeStyle = `rgba(255,255,240,${(1 - n / 30) * 0.9 * fadeAll})`; ctx.lineWidth = (1 + (1 - n / 30) * 4) * unit; ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(pt.x, pt.y); ctx.stroke(); }
+        prev = pt; }
+    }
     // شرار صغير
     for (let s = 0; s < 60; s++) {
       const dt = (s / 60) * 1.2, tb = age - dt; if (tb < 0) continue;
