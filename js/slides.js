@@ -1,4 +1,5 @@
 import { drawMask, maskPath } from './masks.js';
+import { drawGoldWrite } from './goldfx.js';
 import { drawPlayer, drawPlushCard, drawKnitFrame, stitchLayer, stitchText } from './player.js';
 import { lookLayers, lookVignette, drawBrand, drawBumper, drawCardTrans } from './brand.js';
 import { currentZone, ZONE_SRC, SAFE_UI, safeUIOn, textBgLum } from './zone.js';
@@ -1295,6 +1296,9 @@ export function drawOverlay(ctx, W, H, seg, style) {
     if (hand) {
       PAINT = null;
       drawHand(ctx, main.lines, cx, y, main.size, lineH, seg, grp, style);
+    } else if (style.goldWrite && !grp && !seg.counter) {
+      PAINT = null; // ✨ كتابة دهب بالنور
+      drawGoldWrite(ctx, main.lines, cx, y, main.size, lineH, seg, mainFont, unit);
     } else if (grp) {
       drawGroup(ctx, main.lines, cx, y, main.size, lineH, grp, style);
       glowLines(ctx, main.lines, cx, y, main.size, lineH, keyMap(seg, grp.texts, grp.idx, style), style);
