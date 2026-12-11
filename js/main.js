@@ -20,6 +20,7 @@ import { THUMB_SIZES, THUMB_STYLES, drawThumb } from './thumbs.js';
 import * as BR from './brand.js';
 import { PLAYER_CLOCK, PLAYER_TONES } from './player.js';
 import { openNanoEdit, elementToBlob } from './nanoedit.js';
+import { GOLD_MODES } from './goldfx.js';
 import { SOURCES, STATUS } from './sources.js';
 import * as STY from './stories.js';
 import { pinnedOptions, withSource } from './pinned.js';
@@ -3480,6 +3481,7 @@ function setupStyle() {
   $('#textFont').innerHTML = opts(TEXT_FONTS);
   $('#textFx').innerHTML = opts(TEXT_FX);
   $('#player').innerHTML = opts(PLAYER_TONES);
+  $('#goldWrite').innerHTML = opts(GOLD_MODES);
   $('#wordStyle').innerHTML = opts(WORD_STYLES);
   $('#textAnim').innerHTML = opts(TEXT_ANIM);
   $('#textZone').innerHTML = opts(ZONES); $('#textInk').innerHTML = opts(INKS);

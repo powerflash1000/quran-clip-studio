@@ -17,7 +17,8 @@ function progAt(seg, t, nWords) {
   return Math.min(1, Math.max(0, t / Math.max(0.5, dur * 0.85)));
 }
 
-export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit) {
+export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, mode = 'light') {
+  if (mode === 'smoke') return drawGoldSmoke(ctx, lines, cx, y, size, lineH, seg, font, unit);
   const W = ctx.canvas.width, H = ctx.canvas.height, age = seg.age ?? 1e3;
   const nWords = lines.join(' ').split(/\s+/).filter(Boolean).length;
   ctx.save();
@@ -106,6 +107,107 @@ export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit) {
     const hg = ctx.createRadialGradient(hd.x + sw.dx, hd.y + sw.dy, 0, hd.x + sw.dx, hd.y + sw.dy, R);
     hg.addColorStop(0, `rgba(255,255,240,${0.95 * fade})`); hg.addColorStop(0.18, `rgba(255,214,110,${0.75 * fade})`); hg.addColorStop(1, 'rgba(255,170,40,0)');
     ctx.fillStyle = hg; ctx.fillRect(hd.x - R, hd.y - R, R * 2, R * 2);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.restore();
+}
+
+// 💨 دخان دهبي بيتشكّل كلام: شريط دخان/نور بيطير عشوائي في الهوا رايح جاي، ويقرّب من الكلام وهو بيتكتب
+// ويلف حواليه ويبعد ويرجع، والكلمة بتطلع من الدخان (مغبّشة وبعدين بتوضح). كله من الوقت = ثابت في التصدير.
+export const GOLD_MODES = { '': 'من غير', light: '✨ نور دهبي بيكتب الكلام', smoke: '💨 دخان دهبي بيطير ويتشكّل كلام' };
+function drawGoldSmoke(ctx, lines, cx, y, size, lineH, seg, font, unit) {
+  const W = ctx.canvas.width, H = ctx.canvas.height, age = seg.age ?? 1e3;
+  const m = ctx.getTransform(), sc = Math.abs(m.a || 1), VW = W / sc, VH = H / sc;
+  const nWords = lines.join(' ').split(/\s+/).filter(Boolean).length;
+  const dur = seg.end != null && seg.start != null ? seg.end - seg.start : 6;
+  ctx.save();
+  ctx.font = font(size); ctx.direction = 'rtl';
+  const ws = lines.map(l => ctx.measureText(l).width), total = ws.reduce((a, b) => a + b, 0) || 1;
+  const ly = i => y + size * lineH * (i + 0.5);
+  const k = `${W}x${H}|${lines.join('|')}|${size}|${cx}|${y}`;
+  if (!L1 || L1.width !== W || L1.height !== H) { L1 = mk(W, H); L2 = mk(W, H); key1 = ''; }
+  if (k !== key1) {
+    const g = L1.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(m);
+    g.font = font(size); g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((l, i) => {
+      const gr = g.createLinearGradient(0, ly(i) - size * 0.55, 0, ly(i) + size * 0.55);
+      gr.addColorStop(0, '#fff6cf'); gr.addColorStop(0.45, '#f2cf6b'); gr.addColorStop(0.75, '#d9a63a'); gr.addColorStop(1, '#a8741c');
+      g.shadowColor = 'rgba(255,170,40,0.9)'; g.shadowBlur = 30 * unit; g.fillStyle = gr; g.fillText(l, cx, ly(i));
+    });
+    key1 = k;
+  }
+  const wt = seg.wordTimes, t0 = wt?.length ? wt[0] : 0.4;
+  const pAt = t => progAt(seg, t, nWords);
+  const onText = q => { let r = q * total; for (let i = 0; i < lines.length; i++) { if (r <= ws[i] || i === lines.length - 1) return { x: cx + ws[i] / 2 - Math.min(ws[i], r), y: ly(i) }; r -= ws[i]; } return { x: cx, y: ly(0) }; };
+  // آخر لحظة كتابة
+  let tEnd = dur; { let lo = 0, hi = dur + 2; for (let n = 0; n < 18; n++) { const md = (lo + hi) / 2; if (pAt(md) >= 1) hi = md; else lo = md; } tEnd = hi; }
+  const sm = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+  // مكان راس الدخان في أي وقت: تجوال حر في الهوا + انجذاب للكلمة اللي بتتكتب (بيبعد ويرجع)
+  const head = t => {
+    const wx = VW / 2 + Math.sin(t * 0.9 + 1.3) * VW * 0.3 + Math.sin(t * 2.3) * VW * 0.08;
+    const wy = VH * 0.5 + Math.cos(t * 0.7) * VH * 0.18 + Math.sin(t * 1.9 + 0.7) * VH * 0.06;
+    const pull = sm((t - (t0 - 0.9)) / 0.9) * (1 - sm((t - tEnd) / 1.2));
+    const swoop = 0.55 + 0.45 * Math.cos(t * 2.1);           // بيقرّب ويبعد
+    const w = pull * (0.35 + 0.6 * swoop);
+    const tp = onText(pAt(t));
+    const lx = tp.x + Math.sin(t * 5.3) * 40 * unit, lyy = tp.y - size * 0.2 + Math.cos(t * 4.1) * 30 * unit;
+    // البداية: بيطلع من نقطة تحت النص
+    const birth = sm(t / 0.8), bx = VW / 2, by = VH * 0.72;
+    const x = (wx * (1 - w) + lx * w), yy = (wy * (1 - w) + lyy * w);
+    return { x: bx + (x - bx) * birth, y: by + (yy - by) * birth };
+  };
+  const fadeAll = 1 - sm((age - tEnd - 1.6) / 1.2);           // الدخان بيختفي بعد ما الكلام يكمل
+  // 🌫️ نفخات دخان بتتساب ورا الراس وتكبر وتتلاشى
+  ctx.globalCompositeOperation = 'screen';
+  if (fadeAll > 0) for (let s = 0; s < 80; s++) {
+    const dt = s * 0.035 + 0.02, tb = age - dt; if (tb < 0) continue;
+    const h = head(tb), R = (8 + dt * 55 + rr(s) * 10) * unit;
+    const px = h.x + (rr(s + 1) - 0.5) * dt * 60 * unit, py = h.y - dt * 25 * unit + (rr(s + 2) - 0.5) * dt * 30 * unit;
+    const al = 0.11 * (1 - dt / 2.8) * fadeAll; if (al <= 0) continue;
+    const gr = ctx.createRadialGradient(px, py, 0, px, py, R);
+    gr.addColorStop(0, `rgba(255,224,160,${al})`); gr.addColorStop(1, 'rgba(255,224,160,0)');
+    ctx.fillStyle = gr; ctx.fillRect(px - R, py - R, R * 2, R * 2);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  // الكلام: اللي اتكتب واضح، وآخر حتة لسه طالعة من الدخان (مغبّشة وشفافة)
+  const p = pAt(age), rev = p * total, soft = size * 1.6;
+  const reveal = (from, to, blur, alpha) => {
+    const g2 = L2.getContext('2d'); g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, W, H);
+    g2.save(); g2.setTransform(m); g2.beginPath(); let r = 0, any = false;
+    lines.forEach((l, i) => { const a = Math.max(0, Math.min(ws[i], from - r)), b = Math.max(0, Math.min(ws[i], to - r)); r += ws[i]; if (b > a) { any = true; const xr = cx + ws[i] / 2 + size * 0.2; g2.rect(xr - b - (b >= ws[i] ? size * 0.3 : 0), ly(i) - size * lineH * 0.55, b - a + (a <= 0 ? size * 0.2 : 0) + (b >= ws[i] ? size * 0.3 : 0), size * lineH * 1.1); } });
+    if (!any) { g2.restore(); return; }
+    g2.clip(); g2.setTransform(1, 0, 0, 1, 0, 0); g2.drawImage(L1, 0, 0); g2.restore();
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha; if (blur) ctx.filter = `blur(${blur}px)`; ctx.drawImage(L2, 0, 0); ctx.restore();
+  };
+  reveal(0, Math.max(0, rev - soft), 0, 1);
+  if (rev > 0) { reveal(Math.max(0, rev - soft), rev, 0, 0.55); reveal(Math.max(0, rev - soft * 0.5), rev, 7 * unit * sc, 0.8); }
+  // 💫 شريط الدخان المنوّر (٣ خيوط ملفوفة) + راس
+  if (fadeAll > 0) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    for (let j = 0; j < 3; j++) {
+      const N = 46, pts = [];
+      for (let n = 0; n <= N; n++) { const lag = n / N * 1.1, t = Math.max(0, age - lag), h = head(t); const o = Math.sin(lag * 9 + j * 2.1 + t * 3) * (4 + lag * 26) * unit; pts.push({ x: h.x + o * 0.8, y: h.y + o, w: 1 - n / N }); }
+      ctx.shadowColor = 'rgba(255,170,50,0.9)'; ctx.shadowBlur = 16 * unit;
+      for (let n = 1; n < pts.length; n++) {
+        const a = pts[n].w * fadeAll * (j ? 0.45 : 0.85);
+        ctx.strokeStyle = `rgba(255,${190 + Math.round(55 * pts[n].w)},${110 + Math.round(90 * pts[n].w)},${a})`;
+        ctx.lineWidth = (j ? 1.4 : 3) * unit + pts[n].w * (j ? 3 : 8) * unit;
+        ctx.beginPath(); ctx.moveTo(pts[n - 1].x, pts[n - 1].y); ctx.lineTo(pts[n].x, pts[n].y); ctx.stroke();
+      }
+    }
+    ctx.shadowBlur = 0;
+    // شرار صغير
+    for (let s = 0; s < 60; s++) {
+      const dt = (s / 60) * 1.2, tb = age - dt; if (tb < 0) continue;
+      const h = head(tb), a = rr(s) * Math.PI * 2, v = (20 + rr(s + 1) * 60) * unit;
+      const px = h.x + Math.cos(a) * v * dt, py = h.y + Math.sin(a) * v * dt - 15 * unit * dt;
+      ctx.fillStyle = `rgba(255,236,190,${Math.max(0, 1 - dt / 1.2) * fadeAll})`;
+      ctx.beginPath(); ctx.arc(px, py, (0.8 + rr(s + 3) * 2) * unit, 0, Math.PI * 2); ctx.fill();
+    }
+    const h = head(age), R = size * 0.5;
+    const hg = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, R);
+    hg.addColorStop(0, `rgba(255,255,235,${0.9 * fadeAll})`); hg.addColorStop(0.25, `rgba(255,210,110,${0.6 * fadeAll})`); hg.addColorStop(1, 'rgba(255,170,40,0)');
+    ctx.fillStyle = hg; ctx.fillRect(h.x - R, h.y - R, R * 2, R * 2);
     ctx.globalCompositeOperation = 'source-over';
   }
   ctx.restore();
