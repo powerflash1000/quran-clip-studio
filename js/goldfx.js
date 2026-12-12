@@ -1,14 +1,32 @@
 // ✨ كتابة دهب: «نور» (راس منوّرة بتكتب الكلام) أو «دخان» (شريط دخان دهبي بيطير ويتشكّل كلام).
 // كله محسوب من الوقت (ثابت بين المعاينة والتصدير). مكتوب علشان يبقى خفيف: من غير shadowBlur ولا filter في كل فريم،
 // الدخان صور صغيرة جاهزة (sprite)، والتركيب على مساحة الكلام بس مش الشاشة كلها.
+// 🎨 باليتات: لون الدخان (لونين بيتمزجوا) + لون الكتابة (تدرّج) + طريقة الدمج (نور بيضيء / لون غامق عادي)
+export const SMOKE_PALETTES = {
+  gold: { name: '🟡 دهبي (الدخان والكتابة دهب)', smoke: ['#ffc460', '#ffe2a0'], core: '#fffbe8', text: ['#fff6cf', '#f2cf6b', '#d9a63a', '#a8741c'], glow: '#ffaa28' },
+  blueWhite: { name: '🔵 دخان أزرق + كتابة بيضا', smoke: ['#3d9bff', '#9fdcff'], core: '#eaf6ff', text: ['#ffffff', '#f2f8ff', '#dbeaff', '#bcd6f5'], glow: '#4aa8ff' },
+  navyRed: { name: '🔴 دخان كحلي + كتابة حمرا', smoke: ['#1c2a6b', '#3e57b8'], core: '#c9d4ff', text: ['#ff8a8a', '#ff3b3b', '#d61f2c', '#9e0f1a'], glow: '#ff2b3a', dark: true },
+  roseWhite: { name: '🌸 دخان وردي + كتابة بيضا', smoke: ['#ff6fae', '#ffc2de'], core: '#fff0f7', text: ['#ffffff', '#fff3f8', '#ffd9ea', '#f5b6d1'], glow: '#ff6fae' },
+  emeraldGold: { name: '🟢 دخان زمردي + كتابة دهب', smoke: ['#19d39a', '#a8ffe0'], core: '#eafff7', text: ['#fff6cf', '#f2cf6b', '#d9a63a', '#a8741c'], glow: '#ffbf40' },
+  purpleGold: { name: '🟣 دخان بنفسجي ودهبي + كتابة كريمي', smoke: ['#9a5bff', '#ffcf5a'], core: '#fff6e0', text: ['#fffaf0', '#fff0cf', '#f3dca6', '#d8b36a'], glow: '#b47bff' },
+  fire: { name: '🔥 دخان نار + كتابة بيضا', smoke: ['#ff4d1a', '#ffb43a'], core: '#fff4dc', text: ['#ffffff', '#fff6e8', '#ffe2b8', '#ffc98a'], glow: '#ff6a1f' },
+  silver: { name: '⚪ دخان فضي + كتابة بيضا', smoke: ['#c9d6e3', '#ffffff'], core: '#ffffff', text: ['#ffffff', '#f4f7fa', '#dde4ec', '#b9c4d0'], glow: '#dfe8f2' },
+  ink: { name: '⚫ دخان حبر أسود + كتابة غامقة (للخلفيات الفاتحة)', smoke: ['#1a1a1a', '#555555'], core: '#333333', text: ['#3a3a3a', '#1c1c1c', '#111111', '#000000'], glow: '#000000', dark: true },
+  rainbow: { name: '🌈 دخان ألوان بيتغيّر + كتابة بيضا', smoke: ['#ff5aa5', '#5ad1ff'], core: '#ffffff', text: ['#ffffff', '#fbfbff', '#eef0ff', '#dfe3ff'], glow: '#b98cff', rainbow: true },
+};
 export const GOLD_MODES = { '': 'من غير', light: '✨ نور دهبي بيكتب الكلام', smoke: '💨 دخان دهبي بيطير ويتشكّل كلام' };
 const rr = n => { const x = Math.sin(n * 91.345 + 3.1) * 43758.5453; return x - Math.floor(x); };
 const mk = (w, h) => (typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: w, height: h }) : new OffscreenCanvas(w, h));
 const sm = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-let L1 = null, L2 = null, key1 = '', PUFF = null, GLOW = null, FX = null;
+let L1 = null, L2 = null, key1 = '', FX = null;
+const SPR = new Map();
 const sprite = (stops) => { const c = mk(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); stops.forEach(([o, col]) => gr.addColorStop(o, col)); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c; };
-const puff = () => PUFF || (PUFF = sprite([[0, 'rgba(255,196,96,1)'], [0.5, 'rgba(255,180,80,0.35)'], [1, 'rgba(255,170,60,0)']]));
-const glow = () => GLOW || (GLOW = sprite([[0, 'rgba(255,255,238,1)'], [0.2, 'rgba(255,214,110,0.75)'], [1, 'rgba(255,170,40,0)']]));
+const hexRgb = h => { const n = parseInt(String(h).slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const rgba = (h, a) => `rgba(${hexRgb(h).join(',')},${a})`;
+const mixHex = (a, b, k) => { const A = hexRgb(a), B = hexRgb(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
+const hueHex = h => { h = ((Math.round(h / 30) * 30) % 360 + 360) % 360; const S = 0.9, L = 0.64, a = S * Math.min(L, 1 - L), f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (L - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return '#' + [f(0), f(8), f(4)].map(v => v.toString(16).padStart(2, '0')).join(''); };
+const puff = col => SPR.get('p' + col) || SPR.set('p' + col, sprite([[0, rgba(col, 1)], [0.5, rgba(col, 0.35)], [1, rgba(col, 0)]])).get('p' + col);
+const glow = (core, col) => SPR.get('g' + core + col) || SPR.set('g' + core + col, sprite([[0, rgba(core, 1)], [0.2, rgba(col, 0.75)], [1, rgba(col, 0)]])).get('g' + core + col);
 
 function progAt(seg, t, nWords) {
   const dur = seg.end != null && seg.start != null ? seg.end - seg.start : 6;
@@ -34,21 +52,21 @@ function taper(ctx, pts, wMax, wMin, color, alpha) {
   ctx.globalAlpha = 1;
 }
 
-function setup(ctx, lines, cx, y, size, lineH, font, unit) {
+function setup(ctx, lines, cx, y, size, lineH, font, unit, PAL) {
   const W = ctx.canvas.width, H = ctx.canvas.height, m = ctx.getTransform();
   ctx.font = font(size); ctx.direction = 'rtl';
   const ws = lines.map(l => ctx.measureText(l).width), total = ws.reduce((a, b) => a + b, 0) || 1, maxW = Math.max(...ws);
   const ly = i => y + size * lineH * (i + 0.5);
-  const k = `${W}x${H}|${lines.join('|')}|${size}|${cx}|${y}|${m.a},${m.e},${m.f}`;
+  const k = `${W}x${H}|${lines.join('|')}|${size}|${cx}|${y}|${m.a},${m.e},${m.f}|${PAL.text.join()}`;
   if (!L1 || L1.width !== W || L1.height !== H) { L1 = mk(W, H); L2 = mk(W, H); key1 = ''; }
   if (k !== key1) {
     const g = L1.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(m);
     g.font = font(size); g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'middle';
     lines.forEach((l, i) => {
       const gr = g.createLinearGradient(0, ly(i) - size * 0.55, 0, ly(i) + size * 0.55);
-      gr.addColorStop(0, '#fff6cf'); gr.addColorStop(0.45, '#f2cf6b'); gr.addColorStop(0.75, '#d9a63a'); gr.addColorStop(1, '#a8741c');
-      g.shadowColor = 'rgba(255,170,40,0.9)'; g.shadowBlur = 26 * unit; g.fillStyle = gr; g.fillText(l, cx, ly(i)); // الضل مرة واحدة وقت الكاش
-      g.shadowBlur = 0; g.lineWidth = Math.max(1, size * 0.016); g.strokeStyle = 'rgba(255,248,220,0.5)'; g.strokeText(l, cx, ly(i));
+      gr.addColorStop(0, PAL.text[0]); gr.addColorStop(0.45, PAL.text[1]); gr.addColorStop(0.75, PAL.text[2]); gr.addColorStop(1, PAL.text[3]);
+      g.shadowColor = rgba(PAL.glow, PAL.dark ? 0.35 : 0.9); g.shadowBlur = (PAL.dark ? 10 : 26) * unit; g.fillStyle = gr; g.fillText(l, cx, ly(i)); // الضل مرة واحدة وقت الكاش
+      g.shadowBlur = 0; g.lineWidth = Math.max(1, size * 0.016); g.strokeStyle = PAL.dark ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.45)'; g.strokeText(l, cx, ly(i));
     });
     key1 = k;
   }
@@ -72,22 +90,28 @@ function setup(ctx, lines, cx, y, size, lineH, font, unit) {
   return { W, H, m, ws, total, maxW, ly, onText, reveal, box };
 }
 
-export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, mode = 'light') {
+export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, mode = 'light', opt = {}) {
+  const PAL = SMOKE_PALETTES[opt.palette] || SMOKE_PALETTES.gold;
+  const SZ = Math.max(0.4, Math.min(2.5, Number(opt.size) || 1)), ROAM = Math.max(0, Math.min(1, opt.roam ?? 0.6));
   const age = seg.age ?? 1e3;
   const nWords = lines.join(' ').split(/\s+/).filter(Boolean).length;
   const dur = seg.end != null && seg.start != null ? seg.end - seg.start : 6;
   ctx.save();
-  const S = setup(ctx, lines, cx, y, size, lineH, font, unit);
+  const S = setup(ctx, lines, cx, y, size, lineH, font, unit, PAL);
   const pAt = t => progAt(seg, t, nWords);
   let tEnd; { let lo = 0, hi = dur + 2; for (let n = 0; n < 16; n++) { const md = (lo + hi) / 2; if (pAt(md) >= 1) hi = md; else lo = md; } tEnd = hi; }
   const smoke = mode === 'smoke';
   const t0 = seg.wordTimes?.length ? seg.wordTimes[0] : 0.4, bottomY = S.ly(lines.length - 1);
   // مكان الراس في أي وقت
   const head = smoke ? t => {
-    const wx = cx + Math.sin(t * 0.9 + 1.3) * S.maxW * 0.55 + Math.sin(t * 2.3) * S.maxW * 0.12;
-    const wy = (y + bottomY) / 2 + Math.cos(t * 0.7) * size * 3 + Math.sin(t * 1.9 + 0.7) * size;
+    // التجوال: كل ما «يطير بعيد» يزيد، بيلف في مساحة أكبر من الشاشة ويبعد عن الكلام أكتر
+    const VW = S.W / Math.abs(S.m.a || 1), VH = S.H / Math.abs(S.m.d || 1);
+    const ax = S.maxW * 0.55 + (VW * 0.42 - S.maxW * 0.55) * ROAM, ay = size * 3 + (VH * 0.3 - size * 3) * ROAM;
+    const wx = cx + Math.sin(t * 0.9 + 1.3) * ax + Math.sin(t * 2.3 + 0.4) * ax * 0.25;
+    const wy = (y + bottomY) / 2 + Math.cos(t * 0.7) * ay + Math.sin(t * 1.9 + 0.7) * ay * 0.3;
     const pull = sm((t - (t0 - 0.5)) / 0.5) * (1 - sm((t - tEnd) / 1.2));
-    const w = pull * (0.55 + 0.45 * Math.cos(t * 2.1));
+    const base = 0.55 - 0.45 * ROAM, swing = 1 - base;
+    const w = pull * (base + swing * (0.5 + 0.5 * Math.cos(t * (2.1 - ROAM * 0.9))));
     const tp = S.onText(pAt(t));
     const lx = tp.x + Math.sin(t * 5.3) * 40 * unit, lyy = tp.y - size * 0.2 + Math.cos(t * 4.1) * 30 * unit;
     const birth = sm(t / 0.5), bx = cx + S.maxW * 0.35, by = bottomY + size * 2.5;
@@ -95,7 +119,9 @@ export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, m
     return { x: bx + (x - bx) * birth, y: by + (yy - by) * birth };
   } : t => { const h = S.onText(pAt(t)); return { x: h.x + Math.sin(t * 6.1) * 0.0, y: h.y }; };
   const fadeAll = smoke ? 1 - sm((age - tEnd - 1.6) / 1.2) : 1 - sm((age - tEnd) / 0.9);
-  const P = puff(), G = glow();
+  const P = puff(PAL.smoke[0]), P2 = puff(PAL.smoke[1]), G = glow(PAL.core, PAL.smoke[0]);
+  const LIGHT = PAL.dark ? 'source-over' : 'lighter', SCREEN = PAL.dark ? 'source-over' : 'screen';
+  const colAt = (k, t) => PAL.rainbow ? hueHex((t * 60 + k * 120) % 360) : mixHex(PAL.smoke[0], PAL.smoke[1], k);
   // الدخان والشريط والشرار بيترسموا في طبقة بنص الدقة (أخف ٤ مرات) وبعدين بتتكبّر — النور الناعم مش محتاج دقة كاملة
   const HW = Math.ceil(S.W / 2), HH = Math.ceil(S.H / 2);
   if (!FX || FX.width !== HW || FX.height !== HH) FX = mk(HW, HH);
@@ -103,25 +129,25 @@ export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, m
   fx.setTransform(S.m.a / 2, S.m.b / 2, S.m.c / 2, S.m.d / 2, S.m.e / 2, S.m.f / 2);
   const main = ctx; ctx = fx; let fxUsed = false;
   // الشريط اللي بيتلزق: حوالين الكلام بس (مش الشاشة كلها)
-  const q0 = S.m.transformPoint({ x: 0, y: y - size * 5 }), q1 = S.m.transformPoint({ x: 0, y: bottomY + size * 6 });
+  const q0 = S.m.transformPoint({ x: 0, y: y - size * (5 + 30 * ROAM) }), q1 = S.m.transformPoint({ x: 0, y: bottomY + size * (6 + 30 * ROAM) });
   const BY0 = Math.max(0, Math.floor(Math.min(q0.y, q1.y) / 2)), BY1 = Math.min(HH, Math.ceil(Math.max(q0.y, q1.y) / 2));
   const paste = op => { if (BY1 <= BY0) return; main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalCompositeOperation = op; main.drawImage(FX, 0, BY0, HW, BY1 - BY0, 0, BY0 * 2, S.W, (BY1 - BY0) * 2); main.restore(); };
   // 🌫️ دخان (صور جاهزة)
   if (fadeAll > 0 && age > 0) { fxUsed = true;
-    ctx.globalCompositeOperation = 'screen';
-    const N = smoke ? 26 : 10;
+    ctx.globalCompositeOperation = SCREEN;
+    const N = smoke ? Math.round(26 + 10 * ROAM) : 10;
     for (let s = 0; s < N; s++) {
       const dt = s * (smoke ? 0.1 : 0.12) + 0.03, tb = age - dt; if (tb < 0 || (!smoke && tb > tEnd)) continue;
-      const h = head(tb), R = (smoke ? 10 + dt * 40 : 8 + dt * 22) * unit;
+      const h = head(tb), R = (smoke ? 10 + dt * 40 : 8 + dt * 22) * unit * SZ;
       const px = h.x + (rr(s + 1) - 0.5) * dt * 50 * unit, py = h.y - dt * 25 * unit;
-      ctx.globalAlpha = (smoke ? 0.16 : 0.1) * (1 - dt / (N * 0.11)) * fadeAll; if (ctx.globalAlpha <= 0) continue;
-      ctx.drawImage(P, px - R, py - R, R * 2, R * 2);
+      ctx.globalAlpha = (smoke ? 0.16 : 0.1) * (PAL.dark ? 1.6 : 1) * (1 - dt / (N * 0.11)) * fadeAll; if (ctx.globalAlpha <= 0) continue;
+      ctx.drawImage(PAL.rainbow ? puff(hueHex(tb * 60 + s * 40)) : (s % 2 ? P2 : P), px - R, py - R, R * 2, R * 2);
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
   // الدخان (تحت الكلام) يتلزق على الشاشة
   ctx = main;
-  if (fxUsed) { paste('screen'); fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, BY0, HW, BY1 - BY0); fx.setTransform(S.m.a / 2, S.m.b / 2, S.m.c / 2, S.m.d / 2, S.m.e / 2, S.m.f / 2); fxUsed = false; }
+  if (fxUsed) { paste(SCREEN); fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, BY0, HW, BY1 - BY0); fx.setTransform(S.m.a / 2, S.m.b / 2, S.m.c / 2, S.m.d / 2, S.m.e / 2, S.m.f / 2); fxUsed = false; }
   // الكلام: اللي اتكتب واضح، وآخر حتة طالعة (شفافة ومكبّرة سنة = إحساس إنها بتتشكّل)
   const p = pAt(age - (smoke ? 0.12 : 0)), rev = p * S.total, soft = size * (smoke ? 1.6 : 0.8);
   S.reveal(0, Math.max(0, rev - soft));
@@ -139,16 +165,17 @@ export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, m
   }
   // 💫 الذيل/الشريط + شرار + راس (في الطبقة الخفيفة)
   if (fadeAll > 0 && age > 0) { ctx = fx; fxUsed = true;
-    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.globalCompositeOperation = LIGHT; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const tl = Math.min(age, smoke ? age : tEnd);
-    const strands = smoke ? 3 : 1, L = smoke ? 1.1 : 0.5, NP = smoke ? 36 : 18;
+    const strands = smoke ? 3 : 1, L = smoke ? 1.1 + 0.7 * ROAM : 0.5, NP = smoke ? 40 : 18;
     for (let j = 0; j < strands; j++) {
       const pts = [];
-      for (let n = 0; n <= NP; n++) { const lag = n / NP * L, t = Math.max(0, tl - lag), h = head(t); const o = smoke ? Math.sin(lag * 9 + j * 2.1 + t * 3) * (4 + lag * 26) * unit : Math.sin(t * 7) * 14 * unit * (n / NP); pts.push({ x: h.x + o * 0.8, y: h.y + o - (smoke ? 0 : (n / NP) * 18 * unit) }); }
+      for (let n = 0; n <= NP; n++) { const lag = n / NP * L, t = Math.max(0, tl - lag), h = head(t); const o = smoke ? Math.sin(lag * 9 + j * 2.1 + t * 3) * (4 + lag * 26) * unit * SZ : Math.sin(t * 7) * 14 * unit * (n / NP); pts.push({ x: h.x + o * 0.8, y: h.y + o - (smoke ? 0 : (n / NP) * 18 * unit) }); }
       const mainS = j === 0;
-      if (j === 0) taper(ctx, pts, 18 * unit, 3 * unit, 'rgb(255,170,60)', 0.14 * fadeAll);   // هالة
-      taper(ctx, pts, (mainS ? 10 : 4) * unit, 1.5 * unit, 'rgb(255,206,120)', (mainS ? 0.8 : 0.45) * fadeAll);
-      if (mainS) taper(ctx, pts.slice(0, Math.ceil(NP * 0.55)), 3.5 * unit, 1 * unit, 'rgb(255,255,240)', 0.9 * fadeAll); // قلب أبيض
+      const sc = colAt(j / 2, tl);
+      if (j === 0) taper(ctx, pts, 18 * unit * SZ, 3 * unit, colAt(0, tl), 0.14 * fadeAll);   // هالة
+      taper(ctx, pts, (mainS ? 10 : 4) * unit * SZ, 1.5 * unit, sc, (mainS ? 0.8 : 0.45) * fadeAll);
+      if (mainS) taper(ctx, pts.slice(0, Math.ceil(NP * 0.55)), 3.5 * unit * SZ, 1 * unit, PAL.core, 0.9 * fadeAll); // قلب منوّر
     }
     // شرار
     const NS = smoke ? 50 : 60;
@@ -157,14 +184,14 @@ export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, m
       const h = head(tb), a = smoke ? rr(s) * Math.PI * 2 : -Math.PI / 2 + (rr(s) - 0.5) * 2.6, v = (25 + rr(s + 1) * 80) * unit;
       const px = h.x + Math.cos(a) * v * dt, py = h.y + Math.sin(a) * v * dt + 18 * unit * dt * dt;
       const al = Math.max(0, 1 - dt / 1.3) * fadeAll, rad = (1.2 + rr(s + 2) * 2.4) * unit;
-      ctx.fillStyle = rr(s + 4) > 0.6 ? `rgba(255,255,235,${al})` : `rgba(255,196,80,${al})`;
+      ctx.fillStyle = rr(s + 4) > 0.6 ? rgba(PAL.core, al) : rgba(colAt(rr(s + 5), tb), al);
       ctx.fillRect(px - rad / 2, py - rad / 2, rad, rad);
     }
-    const hd = head(tl), R = size * (smoke ? 0.5 : 0.55);
+    const hd = head(tl), R = size * (smoke ? 0.5 : 0.55) * Math.sqrt(SZ);
     ctx.globalAlpha = fadeAll; ctx.drawImage(G, hd.x - R, hd.y - R, R * 2, R * 2); ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx = main;
   }
-  if (fxUsed) paste('lighter');
+  if (fxUsed) paste(LIGHT);
   ctx.restore();
 }

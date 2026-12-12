@@ -20,7 +20,7 @@ import { THUMB_SIZES, THUMB_STYLES, drawThumb } from './thumbs.js';
 import * as BR from './brand.js';
 import { PLAYER_CLOCK, PLAYER_TONES } from './player.js';
 import { openNanoEdit, elementToBlob } from './nanoedit.js';
-import { GOLD_MODES } from './goldfx.js';
+import { GOLD_MODES, SMOKE_PALETTES } from './goldfx.js';
 import { SOURCES, STATUS } from './sources.js';
 import * as STY from './stories.js';
 import { pinnedOptions, withSource } from './pinned.js';
@@ -3420,7 +3420,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize', 'handPace', 'player', 'playerY', 'playerLikes', 'plushColor', 'plushRim', 'goldWrite'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize', 'handPace', 'player', 'playerY', 'playerLikes', 'plushColor', 'plushRim', 'goldWrite', 'smokePal', 'smokeSize', 'smokeRoam'];
 
 function applyStyleToInputs() {
   const st = state.style;
@@ -3435,6 +3435,7 @@ function applyStyleToInputs() {
   document.querySelectorAll('.when-sublead').forEach(e => { e.hidden = st.subCardWhen === 'after'; });
   document.querySelectorAll('.when-sheet').forEach(e => { e.hidden = !st.handSheet; });
   document.querySelectorAll('.when-player').forEach(e => { e.hidden = !st.player; });
+  document.querySelectorAll('.when-gold').forEach(e => { e.hidden = !st.goldWrite; });
   syncInk(st.countInk || '');
   updateBgVisibility();
   renderReciters();
@@ -3482,6 +3483,7 @@ function setupStyle() {
   $('#textFx').innerHTML = opts(TEXT_FX);
   $('#player').innerHTML = opts(PLAYER_TONES);
   $('#goldWrite').innerHTML = opts(GOLD_MODES);
+  $('#smokePal').innerHTML = Object.entries(SMOKE_PALETTES).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
   $('#wordStyle').innerHTML = opts(WORD_STYLES);
   $('#textAnim').innerHTML = opts(TEXT_ANIM);
   $('#textZone').innerHTML = opts(ZONES); $('#textInk').innerHTML = opts(INKS);
@@ -3516,6 +3518,7 @@ function setupStyle() {
       if (k === 'bgType') updateBgVisibility();
       if (k === 'subCardWhen') document.querySelectorAll('.when-sublead').forEach(e => { e.hidden = v === 'after'; });
       if (k === 'handSheet') document.querySelectorAll('.when-sheet').forEach(e => { e.hidden = !v; });
+      if (k === 'goldWrite') document.querySelectorAll('.when-gold').forEach(e => { e.hidden = !v; });
       if (k === 'player') { document.querySelectorAll('.when-player').forEach(e => { e.hidden = !v; }); if (v) scheduleDuration(); }
       if (k === 'textZone' && v === 'auto' && !state.style.textInk) { state.style.textInk = 'auto'; $('#textInk').value = 'auto'; }
       if (k === 'bgSwitch') { $('#bgEvery-wrap').hidden = v === 'ayah'; $('#bgEvery-lbl').textContent = v === 'custom' ? 'المدة الافتراضية (ث)' : 'كل (ث)'; }

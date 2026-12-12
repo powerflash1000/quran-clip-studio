@@ -1298,7 +1298,7 @@ export function drawOverlay(ctx, W, H, seg, style) {
       drawHand(ctx, main.lines, cx, y, main.size, lineH, seg, grp, style);
     } else if (style.goldWrite && !grp && !seg.counter) {
       PAINT = null; // ✨ كتابة دهب بالنور
-      drawGoldWrite(ctx, main.lines, cx, y, main.size, lineH, seg, mainFont, unit, style.goldWrite === 'smoke' ? 'smoke' : 'light');
+      drawGoldWrite(ctx, main.lines, cx, y, main.size, lineH, seg, mainFont, unit, style.goldWrite === 'smoke' ? 'smoke' : 'light', { palette: style.smokePal, size: style.smokeSize, roam: style.smokeRoam });
     } else if (grp) {
       drawGroup(ctx, main.lines, cx, y, main.size, lineH, grp, style);
       glowLines(ctx, main.lines, cx, y, main.size, lineH, keyMap(seg, grp.texts, grp.idx, style), style);
