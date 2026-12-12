@@ -2,6 +2,8 @@
 
 Working memory for Claude sessions on this repo. Read this first; README.md is the user-facing Arabic guide.
 
+Shared rules for all agents (Claude, Codex): @AGENTS.md
+
 ## The user
 - Talks in **Egyptian Arabic**; answer in Egyptian Arabic, short and practical. UI text in the app is Egyptian Arabic, RTL.
 - Uses the app alone, mostly on desktop Chrome, sometimes mobile. Edits in Filmora.

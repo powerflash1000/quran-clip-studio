@@ -1,0 +1,40 @@
+# 🤖 Claude على GitHub: اكتب @claude في أي Issue أو Pull Request أو تعليق، وClaude يشتغل أونلاين
+# (بيقرا الكود، يعدّل على فرع لوحده، ويفتح أو يحدّث Pull Request). عمره ما بيدمج في main.
+# بيشتغل باشتراك Claude بتاعك: محتاج Secret اسمه CLAUDE_CODE_OAUTH_TOKEN (من الأمر `claude setup-token`).
+name: Claude
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  issues:
+    types: [opened, assigned]
+
+jobs:
+  claude:
+    # الريبو عام: صاحب الريبو بس هو اللي يقدر يشغّل Claude (علشان محدش غريب يصرف من اشتراكك)
+    if: >-
+      github.actor == github.repository_owner && (
+        (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
+        (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
+        (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
+        (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
