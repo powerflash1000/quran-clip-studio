@@ -258,12 +258,12 @@ export function parseJson(text) {
   throw new Error('الرد مش JSON مفهوم');
 }
 
-export async function askJson(task) {
+export async function askJson(task, system = RULES) {
   const c = config();
   if (!c.provider || !c.key) throw new Error('محتاج تختار مزوّد وتحط المفتاح في ⚙️ الإعدادات ← ✨ مساعد الكتابة');
   let text;
   try {
-    text = await CALLERS[c.provider](c, RULES, task);
+    text = await CALLERS[c.provider](c, system, task);
   } catch (e) {
     if (e instanceof TypeError) throw new Error('الطلب ماوصلش للخدمة (النت أو الحجب). جرّب تاني، أو جرّب مزوّد تاني.');
     throw e;
@@ -310,6 +310,12 @@ ${text}
   return out;
 }
 
+// القواعد العامة بتمنع لمس الأحاديث، فالموديل كان بيرجّع النص من غير تشكيل. هنا مهمة ضبط بالشكل بس، والحروف مقفولة في tashkeel.js
+const DIAC_RULES = `أنت مدقق لغوي متخصص في ضبط النصوص العربية بالشكل (التشكيل) على قواعد النحو والصرف.
+شغلك الوحيد إنك تزوّد الحركات على الحروف. ممنوع تغيّر أي حرف أو كلمة أو ترتيب أو علامة ترقيم، وممنوع تشرح أو تعلّق أو تضيف كلام.
+النص ممكن يكون دعاء أو حديث أو حكمة: ضبطه بالشكل مسموح ومطلوب لأنه مابيغيّرش الكلام، والبرنامج بيتأكد إن الحروف زي الأصل بالظبط.
+رجّع JSON بس، من غير أي كلام قبله أو بعده.`;
+
 // ✨ شكّل: تشكيل كامل من غير ما يتغيّر ولا حرف (القفل الحقيقي في tashkeel.js)
 export async function diacritize(text) {
   const j = await askJson(`شكّل النص العربي ده تشكيلًا كاملًا صحيحًا بالفصحى (فتحة، ضمة، كسرة، سكون، شدة، تنوين) على حسب الإعراب والمعنى.
@@ -318,7 +324,7 @@ export async function diacritize(text) {
 uncertain: الكلمات (متشكّلة) اللي تشكيلها يحتمل أكتر من وجه أو مش متأكد منه، علشان المستخدم يراجعها.
 النص:
 ${text}
-الشكل: {"text": "...", "uncertain": ["..."]}`);
+الشكل: {"text": "...", "uncertain": ["..."]}`, DIAC_RULES);
   const out = String(j.text || '').trim();
   if (!out) throw new Error('الرد فاضي');
   return { text: out, uncertain: (Array.isArray(j.uncertain) ? j.uncertain : []).map(clean).filter(Boolean).slice(0, 12) };
