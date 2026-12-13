@@ -194,15 +194,34 @@ function paintPaper(ctx, W, H, kind, R) {
 }
 
 // ===== القلم =====
+// ضل القلم: مستطيل متغبّش بيترسم مرة واحدة لكل مقاس ويتحفظ، وبعدين بيتلزق كل إطار.
+// ctx.filter = blur في كل إطار كان بيوقّف التصدير (في 4K: إطار واحد في الثانية بدل ٧).
+const penShadows = new Map();
+function penShadow(size) {
+  let s = penShadows.get(size);
+  if (!s) {
+    const L = size * 5.2, h = size * 0.24, blur = size * 0.08, pad = Math.ceil(blur * 3) + 2;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(L + pad * 2); c.height = Math.ceil(h + pad * 2);
+    const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.filter = `blur(${blur}px)`;
+    g.fillRect(pad, pad, L, h);
+    s = { c, pad };
+    penShadows.set(size, s);
+    if (penShadows.size > 8) penShadows.delete(penShadows.keys().next().value);
+  }
+  return s;
+}
 // x,y = سن القلم. القلم مايل ٣٥ درجة وجسمه ناحية اليمين لتحت (إيد يمين بتكتب من اليمين للشمال)
 export function drawPen(ctx, x, y, size, kind, ink, t) {
   if (!kind || kind === 'none') return;
   const L = size * 5.2, ang = -Math.PI * 0.80 + Math.sin(t * 1.7) * 0.03; // اتجاه من السن لضهر القلم
   ctx.save();
   ctx.translate(x, y);
-  // ضل القلم على الورقة
-  ctx.save(); ctx.translate(size * 0.35, size * 0.3); ctx.rotate(ang + Math.PI); ctx.globalAlpha = 0.18; ctx.fillStyle = '#000'; ctx.filter = `blur(${size * 0.08}px)`;
-  ctx.fillRect(size * 0.2, -size * 0.12, L, size * 0.24); ctx.restore();
+  // ضل القلم على الورقة (من الصورة المحفوظة — نفس الشكل من غير تغبيش كل إطار)
+  ctx.save(); ctx.translate(size * 0.35, size * 0.3); ctx.rotate(ang + Math.PI); ctx.globalAlpha = 0.18;
+  const sh = penShadow(size);
+  ctx.drawImage(sh.c, size * 0.2 - sh.pad, -size * 0.12 - sh.pad); ctx.restore();
   ctx.rotate(ang + Math.PI); // دلوقتي +x = ناحية ضهر القلم
   if (kind === 'reed') {
     // قلم بوص: عود بني بعُقد، وسن مبري مايل غرقان حبر
