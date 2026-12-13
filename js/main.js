@@ -29,6 +29,7 @@ import * as FX from './livefx.js';
 import { OBS } from './obs.js';
 import { THEMES, pick as pickOne } from './themes.js';
 import * as LLM from './llm.js';
+import { lockLetters, stripMarks as stripTashkeel } from './tashkeel.js';
 import * as KW from './keywords.js';
 import * as CMP from './compile.js';
 import * as HD from './hand.js';
@@ -2162,6 +2163,7 @@ function hadithBlockEl(b, i) {
   f('text').oninput = () => { b.text = f('text').value; persist(); refreshPreview(); };
   act('matn').onclick = () => { if (b.fullText) { b.text = extractMatn(b.fullText); f('text').value = b.text; persist(); refreshPreview(); } };
   act('full').onclick = () => { if (b.fullText) { b.text = b.fullText; f('text').value = b.text; persist(); refreshPreview(); } };
+  wireTashkeel(li, b, () => { f('text').value = b.text; persist(); refreshPreview(); });
   f('showEnglish').onchange = () => { b.showEnglish = f('showEnglish').checked; persist(); refreshPreview(); };
   f('seconds').oninput = () => { b.seconds = clamp(f('seconds').value, 2, 120); persist(); };
   wireAudioControls(li, b, sync);
@@ -2877,8 +2879,39 @@ function zikrBlockEl(b, i) {
   };
   f('seconds').oninput = () => { b.seconds = clamp(f('seconds').value, 2, 120); b.secondsManual = true; persist(); };
   wireAudioControls(li, b, sync);
+  wireTashkeel(li, b, () => { li.querySelector('[data-f=text]').value = b.text; persist(); refreshPreview(); });
   sync();
   return li;
+}
+
+// ===== ✨ شكّل (حديث/ذكر/نص خاص) — الحركات بس، والحروف مقفولة =====
+function wireTashkeel(li, b, apply) {
+  const btn = li.querySelector('[data-act=tashkeel]');
+  if (!btn) return;
+  btn.onclick = async () => {
+    const src = String(b.text || '');
+    if (!stripTashkeel(src).trim()) { status('اكتب النص الأول'); return; }
+    if (!LLM.isReady()) { needLLM(); return; }
+    const prev = btn.textContent;
+    btn.disabled = true; btn.textContent = '⏳ بيشكّل…';
+    try {
+      const res = await LLM.diacritize(src);
+      const lock = lockLetters(src, res.text);
+      if (!lock.ok) {
+        alert('❌ رفضت التشكيل: الذكاء الاصطناعي غيّر في الكلام نفسه، مش الحركات بس.\n\n'
+          + lock.changed.map(([a, z]) => `«${a}» ← «${z}»`).join('\n')
+          + '\n\nالنص بتاعك ماتغيّرش. جرّب تاني، أو جيب النص متشكّل من مصدر موثوق.');
+      } else if (!lock.filled) {
+        status('✅ النص متشكّل أصلًا — ماحتاجش تغيير');
+      } else {
+        const unsure = res.uncertain.length ? `\n\n⚠️ راجع الكلمات دي (تشكيلها يحتمل أكتر من وجه):\n${res.uncertain.join('  ·  ')}` : '';
+        if (confirm(`النص بعد التشكيل (الحروف زي الأصل بالظبط، والحركات اللي كانت مكتوبة اتسابت):\n\n${lock.text}${unsure}\n\n⚠️ لو ده حديث أو دعاء مأثور، قارنه بالمصدر قبل النشر.\nأستخدمه؟`)) {
+          b.text = lock.text; apply();
+        }
+      }
+    } catch (err) { showError(err); }
+    btn.disabled = false; btn.textContent = prev;
+  };
 }
 
 // ===== مساعد الكتابة (LLM اختياري) =====
