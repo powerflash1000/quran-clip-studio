@@ -29,7 +29,7 @@ import * as FX from './livefx.js';
 import { OBS } from './obs.js';
 import { THEMES, pick as pickOne } from './themes.js';
 import * as LLM from './llm.js';
-import { lockLetters, stripMarks as stripTashkeel } from './tashkeel.js';
+import { lockLetters, stripMarks as stripTashkeel, hasMarks as hasTashkeel } from './tashkeel.js';
 import * as KW from './keywords.js';
 import * as CMP from './compile.js';
 import * as HD from './hand.js';
@@ -2902,7 +2902,10 @@ function wireTashkeel(li, b, apply) {
           + lock.changed.map(([a, z]) => `«${a}» ← «${z}»`).join('\n')
           + '\n\nالنص بتاعك ماتغيّرش. جرّب تاني، أو جيب النص متشكّل من مصدر موثوق.');
       } else if (!lock.filled) {
-        status('✅ النص متشكّل أصلًا — ماحتاجش تغيير');
+        const bare = src.split(/\s+/).filter(w => /[\u0621-\u064A]/.test(w) && !hasTashkeel(w)).length;
+        alert(bare
+          ? `⚠️ الذكاء الاصطناعي رجّع النص من غير ما يزوّد تشكيل (فيه ${bare} كلمة لسه من غير حركات). جرّب تاني، أو غيّر الموديل من ⚙️ الإعدادات ← مساعد الكتابة.`
+          : '✅ النص متشكّل أصلًا — مافيش كلمة محتاجة تشكيل.');
       } else {
         const unsure = res.uncertain.length ? `\n\n⚠️ راجع الكلمات دي (تشكيلها يحتمل أكتر من وجه):\n${res.uncertain.join('  ·  ')}` : '';
         if (confirm(`النص بعد التشكيل (الحروف زي الأصل بالظبط، والحركات اللي كانت مكتوبة اتسابت):\n\n${lock.text}${unsure}\n\n⚠️ لو ده حديث أو دعاء مأثور، قارنه بالمصدر قبل النشر.\nأستخدمه؟`)) {
