@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>اختبار تصدير الفيديو</title>
+<style>body{max-width:42rem;margin:5vh auto;padding:1rem;background:#102520;color:#eef8f2;font:18px/1.8 system-ui}button{font:inherit;padding:.5rem 1rem;border:0;border-radius:.5rem;background:#abe6c6;color:#102520;cursor:pointer}button:disabled{opacity:.6}label{display:block;margin:.4rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}</style>
+<h1>اختبار تصدير الفيديو</h1><p>افتح الصفحة من سيرفر محلي أو HTTPS. الاختبار بيصدّر ثانية واحدة من غير صوت، وبيقارن كل فريم بالصورة الأصلية. الحد التجريبي ٣٠ ديسيبل.</p>
+<button id="run">شغّل الاختبار</button>
+<h2>سرعة 4K الطولي</h2>
+<label><input id="border" type="checkbox"> ضيف برواز دهبي لاختبارات السرعة</label>
+<p>مقارنة محلية لنفس المشهد مرتين، كل مرة ٥ ثواني فيديو بكلمات متتابعة وخلفية ثابتة، من غير صوت. وقت التنفيذ حسب الجهاز.</p>
+<button id="speed">تجربة سرعة 4K</button>
+<h2>قياس حركة القلم والخلفية</h2>
+<p>كل مشهد مدته ثانيتين من غير صوت. القياس بيبدأ بكلمات عادية، ومع اختيار خط اليد بيجرّب الكتابة من غير قلم وبعدها بالقلم وضله.</p>
+<label><input id="video" type="checkbox" checked> خلفية فيديو بتتولّد على جهازك من غير رفع ملفات</label>
+<label><input id="hand" type="checkbox" checked> كتابة بخط اليد</label>
+<button id="motion">تجربة القلم والخلفية 4K</button>
+<pre id="result" role="status"></pre>
+<script type="module">
+const result = document.querySelector('#result');
+const checked = id => document.getElementById(id).checked;
+const controls = document.querySelectorAll('button,input');
+const log = text => result.textContent += text + '\n';
+async function run(mode) {
+  for (const el of controls) el.disabled = true;
+  result.textContent = 'الاختبار شغّال…\n';
+  try {
+    if (mode === 'motion') {
+      const { benchmarkHand } = await import('./export-hand-video.mjs');
+      await benchmarkHand(log, checked('border'), checked('video'), checked('hand'));
+      return;
+    }
+    if (mode === 'speed') {
+      const { benchmark4K } = await import('./export-speed.mjs');
+      await benchmark4K(log, checked('border'));
+      return;
+    }
+    const { checkExport } = await import('./export-browser.mjs');
+    const combined = await checkExport(log);
+    log(combined ? 'الاختبارات نجحت' : 'اختبار الفيديو نجح، واختبار التوقيت لسه متشغّلش');
+  } catch (error) { log('الاختبار وقف بسبب ' + error.message); console.error(error); }
+  finally { for (const el of controls) el.disabled = false; }
+}
+for (const button of document.querySelectorAll('button')) button.onclick = () => run(button.id);
+</script></html>
