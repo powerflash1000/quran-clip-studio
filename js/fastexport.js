@@ -5,6 +5,7 @@ import { drawBackground, drawOverlay, ENTER_SECS, textFont, MOTION_LAYER } from 
 import { PLAYER_CLOCK } from './player.js';
 import { drawLight, drawLightLoop, TRANS_SECS, subCardAge, drawSubCard } from './brand.js';
 import { kbAmount } from './frame.js';
+import { usesDepth, depthMoving, prepareDepth } from './depth3d.js';
 import { ZONE_SRC, prepareVideoZone } from './zone.js';
 import { overlayFrames, FPS } from './exporter.js';
 import { SAMPLE_RATE } from './audio.js';
@@ -108,7 +109,12 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
   const totalFrames = Math.ceil(timeline.duration * FPS);
   const D = totalFrames / FPS;
   const motion = style.bgType === 'motion' && !!MOTION_LAYER.prepare;
-  const moving = kbAmount(style) > 0 || motion;
+  const moving = kbAmount(style) > 0 || motion || depthMoving(style);
+  // 🌀 3D: لازم خريطة العمق تكون جاهزة قبل أول فريم (وإلا الفيديو يطلع من غير 3D)
+  if (usesDepth(style) && !motion) {
+    const imgs = (project.mediaList?.length ? project.mediaList : media ? [media] : []).filter(m => m.kind === 'image' && m.el);
+    if (imgs.length) { onStage?.('🌀 تجهيز العمق للـ 3D…'); for (const m of imgs) { try { await prepareDepth(m.el); } catch (e) { console.warn('depth', e); } } }
+  }
   if (motion) MOTION_LAYER.begin?.(segments.map(sg => sg.start ?? 0), D);
   const list = motion ? [] : project.mediaList?.length ? project.mediaList : media ? [media] : [];
   const dynamic = list.length > 1 || list.some(m => m.kind === 'video');

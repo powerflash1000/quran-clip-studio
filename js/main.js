@@ -29,6 +29,7 @@ import * as FX from './livefx.js';
 import { OBS } from './obs.js';
 import { THEMES, pick as pickOne } from './themes.js';
 import * as LLM from './llm.js';
+import { DEPTH_MOVES, POPOUTS, D3, prepareDepth, usesDepth, depthMoving } from './depth3d.js';
 import { lockLetters, stripMarks as stripTashkeel, hasMarks as hasTashkeel } from './tashkeel.js';
 import * as KW from './keywords.js';
 import * as CMP from './compile.js';
@@ -499,8 +500,9 @@ function drawFrame(seg, analyser, t = null, idle = false) {
   const pb = previewBg(t);
   const st = playStyle();
   // 🖼️ Ken Burns بيتحرك في المعاينة وقت التشغيل بنفس توقيت التصدير
-  const clock = player && t != null ? { t, dur: player.duration } : null;
-  PLAYER_CLOCK.t = clock ? t : null; PLAYER_CLOCK.dur = clock ? player.duration : (durCache?.duration || null);
+  const clock = player && t != null ? { t, dur: player.duration } : idle && depthMoving(st) ? { t: performance.now() / 1000, dur: 0 } : null; // 🌀 العمق بيتحرك في المعاينة كمان وانت واقف
+  const playing = !!player && t != null;
+  PLAYER_CLOCK.t = playing ? t : null; PLAYER_CLOCK.dur = playing ? player.duration : (durCache?.duration || null);
   if (pb.prev) drawBackground(ctx, W, H, st, pb.prev, clock);
   ctx.globalAlpha = pb.alpha;
   drawBackground(ctx, W, H, st, pb.cur, clock);
@@ -647,7 +649,8 @@ function idleLoop(now) {
   requestAnimationFrame(idleLoop);
   if (player || document.hidden || now - idleLast < 1000 / 15) return;
   const vids = state.style.bgType === 'media' ? state.mediaList.filter(m => m.kind === 'video') : [];
-  if (!vids.length) return;
+  const depthAnim = depthMoving(state.style) && bgMedia()?.kind === 'image';
+  if (!vids.length && !depthAnim) return;
   const rest = load('pvMotionOff', false) || now - lastActive > 20000;
   if (rest) {
     if (!idlePaused) { idlePaused = true; for (const m of vids) if (!m.el.paused) m.el.pause(); }
@@ -2884,6 +2887,19 @@ function zikrBlockEl(b, i) {
   return li;
 }
 
+// ===== 🌀 3D خادع =====
+function syncDepthUI() {
+  const on = usesDepth(state.style);
+  document.querySelectorAll('.when-depth').forEach(e => { e.hidden = !on; });
+  document.querySelectorAll('.when-pop').forEach(e => { e.hidden = !state.style.popout; });
+}
+function kickDepth() {
+  const m = bgMedia();
+  if (state.style.bgType !== 'media' || m?.kind !== 'image') { D3.onChange?.('need', '⚠️ الـ 3D بيشتغل على خلفية «صورة». اختار صورة من الخلفيات (مش لون ولا فيديو).'); return; }
+  prepareDepth(m.el).then(() => refreshPreview()).catch(() => {});
+}
+D3.onChange = (st, msg) => { const el = $('#d3-status'); if (el) { el.textContent = msg; el.classList.toggle('error', st === 'error'); } };
+
 // ===== ✨ شكّل (حديث/ذكر/نص خاص) — الحركات بس، والحروف مقفولة =====
 function wireTashkeel(li, b, apply) {
   const btn = li.querySelector('[data-act=tashkeel]');
@@ -3456,7 +3472,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize', 'handPace', 'player', 'playerY', 'playerLikes', 'plushColor', 'plushRim', 'goldWrite', 'smokePal', 'smokeSize', 'smokeRoam'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize', 'handPace', 'player', 'playerY', 'playerLikes', 'plushColor', 'plushRim', 'goldWrite', 'smokePal', 'smokeSize', 'smokeRoam', 'depth3d', 'depthAmt', 'popout', 'popColor', 'popCut'];
 
 function applyStyleToInputs() {
   const st = state.style;
@@ -3472,6 +3488,7 @@ function applyStyleToInputs() {
   document.querySelectorAll('.when-sheet').forEach(e => { e.hidden = !st.handSheet; });
   document.querySelectorAll('.when-player').forEach(e => { e.hidden = !st.player; });
   document.querySelectorAll('.when-gold').forEach(e => { e.hidden = !st.goldWrite; });
+  if (typeof syncDepthUI === 'function') syncDepthUI();
   syncInk(st.countInk || '');
   updateBgVisibility();
   renderReciters();
@@ -3540,7 +3557,7 @@ function setupStyle() {
   ctInk = inkUI('#ct-ink', '#ct-ink-pick', () => {});
   syncInk(state.style.countInk || '');
   $('#countTheme').innerHTML = $('#ct-theme').innerHTML = Object.entries(WHEEL_THEMES).map(([k, t]) => `<option value="${k}">🎨 ${t.name}</option>`).join('');
-  $('#mask').innerHTML = opts(MASKS); $('#maskBg').innerHTML = opts(MASK_BGS); $('#maskEdge').innerHTML = opts(MASK_EDGES); $('#hook').innerHTML = opts(HOOKS);
+  $('#mask').innerHTML = opts(MASKS); $('#maskBg').innerHTML = opts(MASK_BGS); $('#maskEdge').innerHTML = opts(MASK_EDGES); $('#hook').innerHTML = opts(HOOKS); $('#depth3d').innerHTML = opts(DEPTH_MOVES); $('#popout').innerHTML = opts(POPOUTS);
   $('#frame').innerHTML = opts(FRAMES); $('#kenBurns').innerHTML = opts(KEN_BURNS); $('#pattern').innerHTML = opts(PATTERNS);
   $('#subCardWhen').innerHTML = opts(BR.SUB_WHEN);
   for (const [id, o] of [['handlePos', BR.POSITIONS], ['logoPos', BR.POSITIONS], ['look', BR.LOOKS], ['light', BR.LIGHTS], ['cardTrans', BR.CARD_TRANS], ['bumper', BR.BUMPERS], ['subCard', BR.SUB_CARD], ['subCardPos', BR.SUB_POS]]) $('#' + id).innerHTML = opts(o);
@@ -3555,6 +3572,7 @@ function setupStyle() {
       if (k === 'subCardWhen') document.querySelectorAll('.when-sublead').forEach(e => { e.hidden = v === 'after'; });
       if (k === 'handSheet') document.querySelectorAll('.when-sheet').forEach(e => { e.hidden = !v; });
       if (k === 'goldWrite') document.querySelectorAll('.when-gold').forEach(e => { e.hidden = !v; });
+      if (['depth3d', 'popout'].includes(k)) { syncDepthUI(); if (v) kickDepth(); }
       if (k === 'player') { document.querySelectorAll('.when-player').forEach(e => { e.hidden = !v; }); if (v) scheduleDuration(); }
       if (k === 'textZone' && v === 'auto' && !state.style.textInk) { state.style.textInk = 'auto'; $('#textInk').value = 'auto'; }
       if (k === 'bgSwitch') { $('#bgEvery-wrap').hidden = v === 'ayah'; $('#bgEvery-lbl').textContent = v === 'custom' ? 'المدة الافتراضية (ث)' : 'كل (ث)'; }

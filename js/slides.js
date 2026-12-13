@@ -6,6 +6,7 @@ import { currentZone, ZONE_SRC, SAFE_UI, safeUIOn, textBgLum } from './zone.js';
 import { keysFor, tokens as keyTokens, KEY_CATS } from './keywords.js';
 import { drawPaper, drawPen, drawInkwell, PAPERS } from './hand.js';
 import { frameGeom, artRect, kbAt, kbAmount, drawWall, drawFrameBorder, drawPattern } from './frame.js';
+import { usesDepth, drawDepth } from './depth3d.js';
 
 // رسم الشرائح (النص فوق الخلفية) على Canvas.
 // نفس الدوال بتتستخدم في المعاينة وفي تصدير الفيديو والصور.
@@ -176,6 +177,8 @@ export function drawBackground(ctx, W, H, style, media, clock = null) {
 }
 function drawBackgroundBase(ctx, W, H, style, media, clock = null) {
   if (style?.bgType === 'motion' && MOTION_LAYER.draw?.(ctx, W, H, clock)) return;
+  // 🌀 3D خادع (عمق + خارج الإطار): على خلفية صورة بس، ولو العمق لسه بيتحسب بنرسم العادي
+  if (usesDepth(style) && media?.kind === 'image' && media.el && typeof document !== 'undefined' && drawDepth(ctx, W, H, style, media.el, clock)) return;
   ZONE_SRC.el = media?.el || null; // 📐 مكان الكلام التلقائي بيحلل الخلفية دي
   const still = !media || media.kind === 'image';
   // 🖼️ برواز (لوحة) أو حركة Ken Burns: الخلفية بتترسم جوه مساحة اللوحة بس

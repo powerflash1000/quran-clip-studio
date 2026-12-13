@@ -69,6 +69,7 @@ export const DEFAULT_STYLE = {
   hook: '', hookSecs: 3, hookScale: 100,
   // 🎵 كارت المشغّل (اختياري — فاضي = مقفول): glass | dark | cream | gold
   player: '', playerY: 60, playerLikes: '25',
+  depth3d: '', depthAmt: 1, popout: '', popColor: '#ffffff', popCut: 0.7, // 🌀 3D خادع: حركة بالعمق + عنصر طالع برّه الإطار (خلفية صورة بس)
   goldWrite: '', smokePal: 'gold', smokeSize: 1, smokeRoam: 0.6, // ألوان الدخان والكتابة + حجمه + قد إيه بيطير بعيد // ✨ كتابة دهب بالنور (راس منوّرة + شرار + دخان)
   plushColor: 'cream', plushRim: false, // 🧸 لون كارت القطيفة/الكروشيه + غُرَز حواليه
 };
