@@ -3,18 +3,31 @@
 <title>اختبار تصدير الفيديو</title>
 <style>body{max-width:42rem;margin:8vh auto;padding:1rem;background:#102520;color:#eef8f2;font:18px/1.8 system-ui}button{font:inherit;padding:.5rem 1rem;border:0;border-radius:.5rem;background:#abe6c6;color:#102520;cursor:pointer}button:disabled{opacity:.6}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}</style>
 <h1>اختبار تصدير الفيديو</h1><p>افتح الصفحة من سيرفر محلي أو HTTPS. الاختبار بيصدّر ثانية واحدة من غير صوت، وبيقارن كل فريم بالصورة الأصلية. الحد التجريبي ٣٠ ديسيبل.</p>
-<button id="run">شغّل الاختبار</button><pre id="result" role="status"></pre>
+<button id="run">شغّل الاختبار</button>
+<h2>سرعة 4K الطولي</h2>
+<p>مقارنة محلية لنفس المشهد مرتين، كل مرة ٥ ثواني فيديو بكلمات متتابعة وخلفية ثابتة، من غير صوت. وقت التنفيذ حسب الجهاز.</p>
+<label><input id="border" type="checkbox"> ضيف برواز دهبي للتجربتين</label>
+<button id="speed">تجربة سرعة 4K</button>
+<pre id="result" role="status"></pre>
 <script type="module">
 const button = document.querySelector('#run'), result = document.querySelector('#result');
+const speed = document.querySelector('#speed'), border = document.querySelector('#border');
 const log = text => result.textContent += text + '\n';
-button.onclick = async () => {
-  button.disabled = true;
+async function run(benchmark) {
+  button.disabled = speed.disabled = border.disabled = true;
   result.textContent = 'الاختبار شغّال…\n';
   try {
+    if (benchmark) {
+      const { benchmark4K } = await import('./export-speed.mjs');
+      await benchmark4K(log, border.checked);
+      return;
+    }
     const { checkExport } = await import('./export-browser.mjs');
     const combined = await checkExport(log);
     log(combined ? 'الاختبارات نجحت' : 'اختبار الفيديو نجح، واختبار التوقيت لسه متشغّلش');
   } catch (error) { log('الاختبار وقف بسبب ' + error.message); console.error(error); }
-  finally { button.disabled = false; }
-};
+  finally { button.disabled = speed.disabled = border.disabled = false; }
+}
+button.onclick = () => run(false);
+speed.onclick = () => run(true);
 </script></html>

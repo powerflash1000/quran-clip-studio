@@ -13,32 +13,32 @@ import { videoFrames, recoverFrames } from './vframes.js';
 
 const AVC_CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.640032', 'avc1.42e028'];
 
-// للاختبار بس: window.__qcsTestCodecs = true بيسمح بـ VP9/Opus (متصفحات من غير H.264)
 function testCodecs() {
   return typeof window !== 'undefined' && window.__qcsTestCodecs;
 }
 
-// بيرجع إعدادات الترميز المناسبة أو null لو الجهاز مش بيدعم التصدير السريع
-// calm = لوحة التلفزيون / Loop: أعلى جودة (الكلام والبرواز لازم يبقوا حادين على شاشة كبيرة) — الحجم مش مشكلة
-// 4K محتاج H.264 مستوى 5.1 (avc1.xx0033)، وكارت الشاشة لازم يدعمه — لو مش مدعوم بنرجع لـ VP9 أو بنقول
 export async function fastConfig(W, H, silent, calm = false) {
   if (typeof VideoEncoder === 'undefined' || (!silent && typeof AudioEncoder === 'undefined')) return null;
   const short = Math.min(W, H), uhd = short >= 2000;
-  // يوتيوب بيعيد ضغط أي فيديو (4K عنده ≈ ١٥–٢٠ ميجابت)، فأعلى من كده مابيبانش — بيكبّر الملف بس
   const bitrate = uhd ? (calm ? 20_000_000 : 25_000_000) : short >= 1080 ? (calm ? 8_000_000 : 6_000_000) : (calm ? 4_000_000 : 3_500_000);
   const candidates = (uhd ? ['avc1.640033', 'avc1.4d0033', 'avc1.640034'] : AVC_CODECS).map(codec => ({ mux: 'avc', codec }));
   if (testCodecs()) candidates.push({ mux: 'vp9', codec: 'vp09.00.40.08' });
   let video = null;
-  for (const c of candidates) {
-    const config = { codec: c.codec, width: W, height: H, bitrate, framerate: FPS, ...(c.mux === 'avc' ? { avc: { format: 'avc' } } : {}) };
-    try {
-      const r = await VideoEncoder.isConfigSupported(config);
-      if (r.supported) { video = { mux: c.mux, config: r.config }; break; }
-    } catch { /* جرّب اللي بعده */ }
+  // في 4K بنجرّب دعم الترميز العتادي الأول، وبنحتفظ بالاختيار التلقائي لو مش متاح.
+  for (const hardware of (uhd ? [true, false] : [false])) {
+    for (const c of candidates) {
+      if (hardware && c.mux !== 'avc') continue;
+      const config = { codec: c.codec, width: W, height: H, bitrate, framerate: FPS, ...(c.mux === 'avc' ? { avc: { format: 'avc' } } : {}) };
+      if (hardware) config.hardwareAcceleration = 'prefer-hardware';
+      try {
+        const r = await VideoEncoder.isConfigSupported(config);
+        if (r.supported) { video = { mux: c.mux, config: r.config }; break; }
+      } catch { /* جرّب اللي بعده */ }
+    }
+    if (video) break;
   }
   if (!video) return null;
   if (silent) return { video, audio: null };
-
   const audioCandidates = [{ mux: 'aac', codec: 'mp4a.40.2' }];
   if (testCodecs()) audioCandidates.push({ mux: 'opus', codec: 'opus' });
   for (const a of audioCandidates) {
@@ -57,7 +57,6 @@ function newCanvas(W, H) {
   return c;
 }
 
-// موجة صوتية من عينات الصوت حوالين اللحظة t (شبه showwaves في ffmpeg)
 function drawWaveAt(ctx, W, H, timeline, t, color) {
   const n = 1200;
   const center = Math.floor(t * SAMPLE_RATE);
@@ -103,23 +102,22 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
   const { segments, timeline, style, media, silent } = project;
   let { W, H } = project;
   if (project.quality === '720' || project.quality === '2160') { const k = Number(project.quality) / Math.min(W, H); W = Math.round(W * k / 2) * 2; H = Math.round(H * k / 2) * 2; }
-
+  const started = performance.now();
+  const stats = { W, H, codec: cfg.video.config.codec, overlayMs: 0, backgroundMs: 0, effectsMs: 0, queueMs: 0, submitMs: 0, reused: 0, seeks: 0 };
   onStage?.('تجهيز الخلفية…');
   const totalFrames = Math.ceil(timeline.duration * FPS);
-  // 🔁 مدة الدورة = عدد الإطارات بالظبط، فالحركة (Ken Burns / الإضاءة) بترجع لأول إطار بعد آخر إطار
   const D = totalFrames / FPS;
   const motion = style.bgType === 'motion' && !!MOTION_LAYER.prepare;
   const moving = kbAmount(style) > 0 || motion;
   if (motion) MOTION_LAYER.begin?.(segments.map(sg => sg.start ?? 0), D);
-  const bg = newCanvas(W, H);
-  drawBackground(bg.getContext('2d'), W, H, style, media?.kind === 'image' ? media : null);
-  // خلفيات متعددة أو فيديو: بنرسم الخلفية لكل إطار
   const list = motion ? [] : project.mediaList?.length ? project.mediaList : media ? [media] : [];
   const dynamic = list.length > 1 || list.some(m => m.kind === 'video');
+  const bg = !dynamic && !moving ? newCanvas(W, H) : null;
+  if (bg) drawBackground(bg.getContext('2d'), W, H, style, media?.kind === 'image' ? media : null);
+  else ZONE_SRC.el = media?.kind === 'image' ? media.el : null;
   let sched = null, sources = null;
   if (dynamic) {
     sched = bgSchedule(segments, timeline.duration, list.length, style, list.map(m => m.secs));
-    // نستنى كل التحميلات عشان لو واحدة فشلت نقدر نقفل الباقي من غير ما نلمس فيديو المعاينة.
     const loaded = await Promise.allSettled(list.map(async m => {
       if (m.kind !== 'video') return m;
       const el = own(await loadVideoSource(m.url), v => {
@@ -135,9 +133,7 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
     sources = loaded.map(r => r.value);
   }
   const fade = dynamic && style.bgFade !== false ? 0.6 : 0;
-  // فيديوهات الخلفية: بنحسب مسبقًا كل الإطارات المطلوبة من كل فيديو بالترتيب، ونفكها بـ Mediabunny.
-  // لو فشل (صيغة مش مدعومة مثلًا) بنرجع للطريقة القديمة (seek لكل إطار).
-  if (dynamic && sources.some(m => m.kind === 'video') && !globalThis.__noMB) { // __noMB: للاختبار (يقارن بالطريقة القديمة)
+  if (dynamic && sources.some(m => m.kind === 'video') && !globalThis.__noMB) {
     const reqs = sources.map(() => []);
     for (let i = 0; i < totalFrames; i++) {
       const t = i / FPS, p = pickBg(sched, t, fade);
@@ -160,12 +156,10 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
       ZONE_SRC.el = m.zoneEl || m.el;
       return;
     }
-    if (m.kind === 'video') await seekVideo(m.el, local);
+    if (m.kind === 'video') { stats.seeks++; await seekVideo(m.el, local); }
     drawBackground(c, W, H, style, m, clock);
     if (m.zoneEl) ZONE_SRC.el = m.zoneEl;
   };
-
-  // 📐 مكان الكلام التلقائي: نفس التحليل اللي في المعاينة (كذا فريم على طول الفيديو) — ولازم يكون جاهز قبل أول كارت
   if (style.textZone === 'auto') {
     const vids = (sources || []).filter(m => m.kind === 'video' && m.zoneEl);
     if (vids.length) { onStage?.('تحليل مكان الكلام في الفيديو…'); for (const m of vids) await prepareVideoZone(m.zoneEl, W, H); }
@@ -177,16 +171,27 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
     target,
     video: { codec: cfg.video.mux, width: W, height: H, frameRate: FPS },
     audio: cfg.audio ? { codec: cfg.audio.mux, sampleRate: SAMPLE_RATE, numberOfChannels: 2 } : undefined,
-    fastStart: 'in-memory',
-    firstTimestampBehavior: 'offset',
+    fastStart: 'in-memory', firstTimestampBehavior: 'offset',
   });
-
-  let encodeError = null;
+  let encodeError = null, wake = null;
+  function failed(error) { encodeError = error; wake?.(); }
   async function waitForRoom(encoder, limit) {
-    while (!encodeError && encoder.encodeQueueSize >= limit) await new Promise(r => setTimeout(r, 1));
+    while (!encodeError && encoder.encodeQueueSize >= limit) {
+      await new Promise(resolve => {
+        const done = () => {
+          encoder.removeEventListener('dequeue', done);
+          clearTimeout(timer);
+          wake = null;
+          resolve();
+        };
+        const timer = setTimeout(done, 100);
+        wake = done;
+        encoder.addEventListener('dequeue', done);
+        if (encoder.encodeQueueSize < limit || encodeError) done();
+      });
+    }
     if (encodeError) throw encodeError;
   }
-  // 🔁 مقطع Loop: بنحتفظ بالإطارات المترمّزة عشان «النسخة الطويلة» تتعمل منها من غير ترميز تاني
   const keep = style.loop ? { video: [], audio: [] } : null;
   const raw = (list, chunk, meta) => {
     const data = new Uint8Array(chunk.byteLength);
@@ -195,16 +200,14 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
   };
   const venc = own(new VideoEncoder({
     output: (chunk, meta) => { muxer.addVideoChunk(chunk, meta); if (keep) raw(keep.video, chunk, meta); },
-    error: e => { encodeError = e; },
+    error: failed,
   }), closeEncoder);
   venc.configure(cfg.video.config);
-
-  // الصوت
   if (cfg.audio) {
     onStage?.('ترميز الصوت…');
     const aenc = own(new AudioEncoder({
       output: (chunk, meta) => { muxer.addAudioChunk(chunk, meta); if (keep) raw(keep.audio, chunk, meta); },
-      error: e => { encodeError = e; },
+      error: failed,
     }), closeEncoder);
     aenc.configure(cfg.audio.config);
     const total = timeline.left.length;
@@ -222,8 +225,6 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
     closeEncoder(aenc);
     if (encodeError) throw encodeError;
   }
-
-  // الصورة: خلفية + طبقة النص (صورة لكل تغيير) + موجة اختيارية
   onStage?.('تحويل الفيديو (سريع)…');
   const canvas = newCanvas(W, H);
   const ctx = canvas.getContext('2d');
@@ -232,61 +233,81 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
   const frameDur = 1e6 / FPS;
   let fi = -1;
   const waveform = style.waveform && !silent;
-
+  // بنعيد استخدام صورة الإطار بس لو كل الطبقات ثابتة؛ التوقيت والترميز لكل فريم زي ما هم.
+  const cacheable = !!bg && !waveform && !style.light && !style.hook && !style.subCard;
+  const cache = own({ frame: null }, c => c.frame?.close());
+  stats.setupMs = performance.now() - started;
   for (let i = 0; i < totalFrames; i++) {
     const t = i / FPS;
     let next = fi;
     while (next + 1 < frames.length && frames[next + 1].from <= t + 1e-6) next++;
-    // حركة دخول النص: بنعيد رسم الطبقة كل إطار في أول ENTER_SECS من كل كارت
     const fr = frames[Math.max(0, next)];
     const age = fr && fr.seg.start != null ? t - fr.seg.start : null;
-    // + المقدمة/الخاتمة والانتقال بين الكروت بيتحركوا كل إطار
     const animWin = fr?.seg.kind === 'bumper' || (fr?.seg.group?.scroll && style.ayahLayout === 'scroll') ? 9e9 : Math.max(style.textAnim ? ENTER_SECS : 0, style.cardTrans ? TRANS_SECS : 0);
-    // ✨ الكلمة المفتاحية بتنوّر وتتنفّس ← الطبقة بتتعاد كل إطار طول الكارت (وبنبعت الوقت حتى مع «الكلمات مع التلاوة»)
     const keyAnim = (!!style.keyGlow || !!style.handwrite || !!style.player || !!style.goldWrite) && !style.hideText && fr && age != null && fr.seg.kind !== 'bumper';
     const entering = (animWin > 0 && fr && fr.count == null && age != null && age >= 0 && age < animWin + 1 / FPS) || keyAnim;
-    if (next !== fi || entering) {
+    const redraw = next !== fi || entering;
+    const reuse = cacheable && !redraw && cache.frame !== null;
+    let mark = performance.now();
+    if (redraw) {
       fi = next;
       const f = frames[Math.max(0, fi)];
       octx.clearRect(0, 0, W, H);
       PLAYER_CLOCK.t = t; PLAYER_CLOCK.dur = D;
       if (f) drawOverlay(octx, W, H, f.count == null ? { ...f.seg, age: entering ? age : null } : { ...f.seg, wordCount: f.count, ...(keyAnim ? { age } : {}) }, style);
     }
-    clock = { t, dur: D };
-    if (motion) await MOTION_LAYER.prepare(t, D, W, H);
-    if (!dynamic) {
-      if (moving) drawBackground(ctx, W, H, style, media?.kind === 'image' ? media : null, clock);
-      else ctx.drawImage(bg, 0, 0);
-    } else {
-      const p = pickBg(sched, t, fade);
-      if (p.prev) await drawItemAt(ctx, sources[p.prev.k], t - p.prev.from);
-      ctx.globalAlpha = p.alpha;
-      await drawItemAt(ctx, sources[p.cur.k], t - p.cur.from);
-      ctx.globalAlpha = 1;
-    }
-    if (style.light) { if (style.loop) drawLightLoop(ctx, W, H, style, t, D); else drawLight(ctx, W, H, style, t); }
-    // 🐜 الهوك تحت الكلام — إلا وقت المقدمة (بتغطي الشاشة كلها ومفيهاش آيات) فبيبقى فوقها
-    const hookTop = fr?.seg.kind === 'bumper';
-    if (style.hook && !style.loop && !hookTop) drawHook(ctx, W, H, style, t);
-    ctx.drawImage(ov, 0, 0);
-    if (style.hook && !style.loop && hookTop) drawHook(ctx, W, H, style, t);
-    const sa = style.subCard ? subCardAge(style, timeline.duration, t) : null;
-    if (sa != null) drawSubCard(ctx, W, H, style, sa, textFont(style));
-    if (waveform) drawWaveAt(ctx, W, H, timeline, t, style.accent);
-
+    stats.overlayMs += performance.now() - mark;
+    if (!reuse) {
+      cache.frame?.close();
+      cache.frame = null;
+      mark = performance.now();
+      clock = { t, dur: D };
+      if (motion) await MOTION_LAYER.prepare(t, D, W, H);
+      if (!dynamic) {
+        if (moving) drawBackground(ctx, W, H, style, media?.kind === 'image' ? media : null, clock);
+        else ctx.drawImage(bg, 0, 0);
+      } else {
+        const p = pickBg(sched, t, fade);
+        if (p.prev) await drawItemAt(ctx, sources[p.prev.k], t - p.prev.from);
+        ctx.globalAlpha = p.alpha;
+        await drawItemAt(ctx, sources[p.cur.k], t - p.cur.from);
+        ctx.globalAlpha = 1;
+      }
+      stats.backgroundMs += performance.now() - mark;
+      mark = performance.now();
+      if (style.light) { if (style.loop) drawLightLoop(ctx, W, H, style, t, D); else drawLight(ctx, W, H, style, t); }
+      const hookTop = fr?.seg.kind === 'bumper';
+      if (style.hook && !style.loop && !hookTop) drawHook(ctx, W, H, style, t);
+      ctx.drawImage(ov, 0, 0);
+      if (style.hook && !style.loop && hookTop) drawHook(ctx, W, H, style, t);
+      const sa = style.subCard ? subCardAge(style, timeline.duration, t) : null;
+      if (sa != null) drawSubCard(ctx, W, H, style, sa, textFont(style));
+      if (waveform) drawWaveAt(ctx, W, H, timeline, t, style.accent);
+      stats.effectsMs += performance.now() - mark;
+    } else stats.reused++;
+    mark = performance.now();
     await waitForRoom(venc, 8);
-    const vf = new VideoFrame(canvas, { timestamp: Math.round(i * frameDur), duration: Math.round(frameDur) });
-    try { venc.encode(vf, { keyFrame: i % (FPS * 2) === 0 }); } finally { vf.close(); }
+    stats.queueMs += performance.now() - mark;
+    mark = performance.now();
+    const vf = new VideoFrame(reuse ? cache.frame : canvas, { timestamp: Math.round(i * frameDur), duration: Math.round(frameDur) });
+    try {
+      venc.encode(vf, { keyFrame: i % (FPS * 2) === 0 });
+      if (cacheable && !reuse && !entering) cache.frame = vf.clone();
+    } finally { vf.close(); }
+    stats.submitMs += performance.now() - mark;
     if (encodeError) throw encodeError;
     if (i % 10 === 0) {
       onProgress?.(i / totalFrames);
-      await new Promise(r => setTimeout(r, 0));
+      if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+      else await new Promise(r => setTimeout(r, 0));
     }
   }
+  const flushStart = performance.now();
   await venc.flush();
   closeEncoder(venc);
   if (encodeError) throw encodeError;
   muxer.finalize();
+  stats.flushMs = performance.now() - flushStart;
   let missing = 0, recovered = 0;
   for (const source of sources || []) {
     if (!source.frames) continue;
@@ -299,12 +320,12 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
   }
   lastLoop = keep ? { ...keep, D: Math.round(D * 1e6), W, H, video: keep.video, vmux: cfg.video.mux, amux: cfg.audio?.mux || null } : null;
   onProgress?.(1);
-  return new Blob([target.buffer], { type: 'video/mp4' });
+  const blob = new Blob([target.buffer], { type: 'video/mp4' });
+  console.info('توقيت مراحل التصدير بالمللي ثانية', { ...stats, totalFrames, missing, recovered, totalMs: performance.now() - started });
+  return blob;
 }
 
-// ===== ⏩ النسخة الطويلة من مقطع Loop (ساعة / ساعتين للتلفزيون) =====
-// بنكرر نفس الإطارات المترمّزة بتوقيت جديد (من غير ترميز تاني): سريع، ونفس الجودة بالظبط.
-// الملف بيتكتب على الهارد على طول (مش في الذاكرة) — محتاج Chrome/Edge على الكمبيوتر.
+// النسخة الطويلة بتكرر الإطارات المترمزة بتوقيت جديد.
 let lastLoop = null;
 export const loopReady = () => (lastLoop ? { secs: lastLoop.D / 1e6, W: lastLoop.W, H: lastLoop.H, bytes: [...lastLoop.video, ...lastLoop.audio].reduce((n, c) => n + c.data.byteLength, 0) } : null);
 
@@ -323,11 +344,10 @@ export async function exportLongLoop(totalSecs, writable, onProgress) {
   const muxer = new Muxer({
     target,
     video: { codec: L.vmux, width: L.W, height: L.H, frameRate: FPS },
-    audio: L.amux && L.audio.length ? { codec: L.amux, sampleRate: SAMPLE_RATE, numberOfChannels: 2 } : undefined,
+    audio: L.amux ? { codec: L.amux, sampleRate: SAMPLE_RATE, numberOfChannels: 2 } : undefined,
     fastStart: false,
     firstTimestampBehavior: 'offset',
   });
-  // الصوت اللي بيعدّي آخر الدورة بيتشال (أقل من ٢٥ مللي ثانية) عشان التوقيت مايتداخلش
   const items = [
     ...L.video.map(c => ({ ...c, v: true })),
     ...(L.amux ? L.audio.filter(c => c.ts + c.dur <= L.D + 1000).map(c => ({ ...c, v: false })) : []),
