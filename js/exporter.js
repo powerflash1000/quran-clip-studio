@@ -75,6 +75,20 @@ export async function renderStill(W, H, seg, style, media, withHook = false) {
   return canvasToPng(c);
 }
 
+// توقيتات الكلمات لازم تبقى تصاعدية: القيمة المجهولة (-1) أو الأقدم من اللي قبلها بتاخد قيمة اللي قبلها،
+// وإلا الصور بتتداخل ومجموع المدد بيزيد والنص بيتأخر عن الصوت في باقي الفيديو.
+// ده بيطابق المعاينة بالظبط: shownAt في words.js بتقف عند أول كلمة وقتها لسه مجاش،
+// يعني كلمة جاية بعد كلمة متأخرة مابتظهرش قبلها — نفس نتيجة القيمة التراكمية هنا.
+// (بيستخدمه التصدير السريع fastexport.js ومسار ffmpeg الاتنين)
+export function monotonicTimes(wt) {
+  if (!wt?.length) return wt;
+  let prev = 0;
+  return wt.map(t => (prev = Number.isFinite(t) && t > prev ? t : prev));
+}
+
+// تحذيرات الجودة بتتجمع (الرجوع من 4K + إطارات الخلفية المفقودة…) بدل ما واحد يمسح التاني
+const addNote = (project, note) => { project.qualityNote = [project.qualityNote, note].filter(Boolean).join('\n'); };
+
 // لكل مقطع: صورة واحدة، أو صورة لكل كلمة لو خاصية «الكلمات مع التلاوة» شغالة
 // كل صورة بتفضل ظاهرة لحد الصورة اللي بعدها
 export function overlayFrames(segments, duration) {
@@ -83,7 +97,7 @@ export function overlayFrames(segments, duration) {
     const seg = segments[i];
     const from = i === 0 ? 0 : seg.start;
     const to = i + 1 < segments.length ? segments[i + 1].start : duration;
-    const wt = seg.wordTimes;
+    const wt = monotonicTimes(seg.wordTimes);
     if (!wt?.length) { frames.push({ seg, count: null, from, to }); continue; }
     // نقط التغيير: [عدد الكلمات الظاهرة, من]
     const pts = [[0, from]];
@@ -120,7 +134,7 @@ export async function exportVideo(project, onProgress, onLoad, onStage) {
       // 4K مش مدعوم على كارت الشاشة ده: نرجع لـ 1080p بأعلى جودة بدل ffmpeg البطيء جدًا
       if (!cfg && project.quality === '2160') {
         project.quality = '1080';
-        project.qualityNote = '⚠️ الجهاز ده مش بيدعم تصدير 4K — اتصدّر 1080p بأعلى جودة.';
+        addNote(project, '⚠️ الجهاز ده مش بيدعم تصدير 4K — اتصدّر 1080p بأعلى جودة.');
         return exportVideo(project, onProgress, onLoad, onStage);
       }
       if (cfg) {
@@ -130,6 +144,13 @@ export async function exportVideo(project, onProgress, onLoad, onStage) {
     } catch (e) {
       console.warn('التصدير السريع فشل، هنكمل بـ ffmpeg', e);
       project.usedFast = false;
+      // ffmpeg.wasm بمقاس 4K بيعلّق المتصفح أو الرامات بتخلص: نرجع لـ 1080p ونبدأ من الأول
+      // (النداء الجديد بيحسب W و H من المقاس الأصلي، وبيجرب التصدير السريع تاني قبل ffmpeg)
+      if (project.quality === '2160') {
+        project.quality = '1080';
+        addNote(project, '⚠️ تصدير 4K وقف على الجهاز ده — اتصدّر 1080p بأعلى جودة.');
+        return exportVideo(project, onProgress, onLoad, onStage);
+      }
     }
   }
   project.usedFast = false;
