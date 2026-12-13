@@ -1,9 +1,10 @@
-// اختبار توقيت صور الكلمات في مسار ffmpeg (overlayFrames)
+// اختبار توقيت صور الكلمات (overlayFrames) — بيستخدمها التصدير السريع ومسار ffmpeg الاتنين
 // التشغيل: node tests/overlay-frames.test.mjs
-// الشرط الأساسي: الصور ورا بعض من غير فراغ ولا تداخل، ومجموع المدد = مدة الفيديو بالظبط،
-// وإلا النص بيتأخر أو يسبق الصوت في باقي الفيديو.
+// الشروط: الصور ورا بعض من غير فراغ ولا تداخل، ومجموع المدد = مدة الفيديو بالظبط،
+// وعدد الكلمات الظاهرة في التصدير = اللي المعاينة بتعرضه (shownAt في words.js).
 import assert from 'node:assert/strict';
 import { overlayFrames, monotonicTimes } from '../js/exporter.js';
+import { shownAt } from '../js/words.js';
 
 const EPS = 1e-9;
 
@@ -21,12 +22,23 @@ function checkContiguous(frames, duration, label) {
 }
 
 function checkCountsRise(frames, label) {
-  let prev = new Map();
+  const prev = new Map();
   for (const f of frames) {
     if (f.count == null) continue;
     const p = prev.get(f.seg) ?? -1;
     assert.ok(f.count >= p, `${label}: عدد الكلمات رجع لورا (${p} → ${f.count})`);
     prev.set(f.seg, f.count);
+  }
+}
+
+// عدد الكلمات في التصدير عند اللحظة t لازم يساوي المعاينة.
+// بنقيس في نص كل صورة (بعيد عن الحدود) عشان فرق الـ 0.02 ثانية اللي في shownAt مايأثرش.
+function checkMatchesPreview(frames, label) {
+  for (const f of frames) {
+    if (f.count == null || f.to - f.from < 0.1) continue;
+    const t = (f.from + f.to) / 2;
+    const expected = shownAt(f.seg.wordTimes, t - f.seg.start);
+    assert.equal(f.count, Math.min(expected, f.seg.wordTimes.length), `${label}: عند ${t.toFixed(2)} التصدير ${f.count} والمعاينة ${expected}`);
   }
 }
 
@@ -39,6 +51,11 @@ test('monotonicTimes: -1 والقيم الأقدم بتاخد قيمة اللي 
   assert.deepEqual(monotonicTimes([]), []);
 });
 
+test('monotonicTimes: التوقيتات السليمة مابتتغيرش', () => {
+  const ok = [0, 0.4, 0.4, 0.9, 1.5];
+  assert.deepEqual(monotonicTimes(ok), ok);
+});
+
 test('توقيتات عادية مترتبة', () => {
   const segs = [
     { start: 0, wordTimes: [0, 0.4, 0.9, 1.5] },
@@ -47,6 +64,7 @@ test('توقيتات عادية مترتبة', () => {
   const frames = overlayFrames(segs, 4);
   checkContiguous(frames, 4, 'عادية');
   checkCountsRise(frames, 'عادية');
+  checkMatchesPreview(frames, 'عادية');
   assert.equal(frames[frames.length - 1].count, 3);
 });
 
@@ -59,6 +77,7 @@ test('توقيتات ملخبطة وفيها -1 (من غير الحماية كا
   const frames = overlayFrames(segs, 5);
   checkContiguous(frames, 5, 'ملخبطة');
   checkCountsRise(frames, 'ملخبطة');
+  checkMatchesPreview(frames, 'ملخبطة');
 });
 
 test('كلمات متقاربة جدًا (أقل من 0.02 ثانية)', () => {

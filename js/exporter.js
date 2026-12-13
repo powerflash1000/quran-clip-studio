@@ -76,12 +76,18 @@ export async function renderStill(W, H, seg, style, media, withHook = false) {
 }
 
 // توقيتات الكلمات لازم تبقى تصاعدية: القيمة المجهولة (-1) أو الأقدم من اللي قبلها بتاخد قيمة اللي قبلها،
-// وإلا الصور بتتداخل ومجموع المدد بيزيد والنص بيتأخر عن الصوت في باقي الفيديو
+// وإلا الصور بتتداخل ومجموع المدد بيزيد والنص بيتأخر عن الصوت في باقي الفيديو.
+// ده بيطابق المعاينة بالظبط: shownAt في words.js بتقف عند أول كلمة وقتها لسه مجاش،
+// يعني كلمة جاية بعد كلمة متأخرة مابتظهرش قبلها — نفس نتيجة القيمة التراكمية هنا.
+// (بيستخدمه التصدير السريع fastexport.js ومسار ffmpeg الاتنين)
 export function monotonicTimes(wt) {
   if (!wt?.length) return wt;
   let prev = 0;
   return wt.map(t => (prev = Number.isFinite(t) && t > prev ? t : prev));
 }
+
+// تحذيرات الجودة بتتجمع (الرجوع من 4K + إطارات الخلفية المفقودة…) بدل ما واحد يمسح التاني
+const addNote = (project, note) => { project.qualityNote = [project.qualityNote, note].filter(Boolean).join('\n'); };
 
 // لكل مقطع: صورة واحدة، أو صورة لكل كلمة لو خاصية «الكلمات مع التلاوة» شغالة
 // كل صورة بتفضل ظاهرة لحد الصورة اللي بعدها
@@ -128,7 +134,7 @@ export async function exportVideo(project, onProgress, onLoad, onStage) {
       // 4K مش مدعوم على كارت الشاشة ده: نرجع لـ 1080p بأعلى جودة بدل ffmpeg البطيء جدًا
       if (!cfg && project.quality === '2160') {
         project.quality = '1080';
-        project.qualityNote = '⚠️ الجهاز ده مش بيدعم تصدير 4K — اتصدّر 1080p بأعلى جودة.';
+        addNote(project, '⚠️ الجهاز ده مش بيدعم تصدير 4K — اتصدّر 1080p بأعلى جودة.');
         return exportVideo(project, onProgress, onLoad, onStage);
       }
       if (cfg) {
@@ -142,7 +148,7 @@ export async function exportVideo(project, onProgress, onLoad, onStage) {
       // (النداء الجديد بيحسب W و H من المقاس الأصلي، وبيجرب التصدير السريع تاني قبل ffmpeg)
       if (project.quality === '2160') {
         project.quality = '1080';
-        project.qualityNote = '⚠️ تصدير 4K وقف على الجهاز ده — اتصدّر 1080p بأعلى جودة.';
+        addNote(project, '⚠️ تصدير 4K وقف على الجهاز ده — اتصدّر 1080p بأعلى جودة.');
         return exportVideo(project, onProgress, onLoad, onStage);
       }
     }
