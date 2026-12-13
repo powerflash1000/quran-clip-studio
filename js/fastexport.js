@@ -1,5 +1,4 @@
-// تصدير سريع بالـ WebCodecs (بيستخدم كارت الشاشة / مُرمّز الجهاز) بدل ffmpeg.wasm
-// بيشتغل في Chrome و Edge لما الجهاز يدعم H.264 + AAC. لو مش مدعوم بنرجع لـ ffmpeg تلقائيًا.
+// تصدير سريع بالـ WebCodecs
 import { drawHook } from './hooks.js';
 import { Muxer, ArrayBufferTarget, StreamTarget } from '../vendor/mp4-muxer/mp4-muxer.mjs';
 import { drawBackground, drawOverlay, ENTER_SECS, textFont, MOTION_LAYER } from './slides.js';
@@ -10,7 +9,7 @@ import { ZONE_SRC, prepareVideoZone } from './zone.js';
 import { overlayFrames, FPS } from './exporter.js';
 import { SAMPLE_RATE } from './audio.js';
 import { bgSchedule, pickBg, loadVideoSource, seekVideo } from './bglist.js';
-import { videoFrames } from './vframes.js';
+import { videoFrames, recoverFrames } from './vframes.js';
 
 const AVC_CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.640032', 'avc1.42e028'];
 
@@ -82,6 +81,25 @@ function drawWaveAt(ctx, W, H, timeline, t, color) {
 }
 
 export async function fastExportVideo(project, cfg, onProgress, onStage) {
+  const cleanups = [];
+  const own = (resource, release = r => r.close()) => {
+    cleanups.push(() => release(resource));
+    return resource;
+  };
+  try {
+    return await encodeProject(project, cfg, onProgress, onStage, own);
+  } finally {
+    for (const release of cleanups.reverse()) {
+      try { await release(); } catch (error) { console.warn('تعذّر تحرير مورد التصدير', error); }
+    }
+  }
+}
+
+function closeEncoder(encoder) {
+  if (encoder.state !== 'closed') encoder.close();
+}
+
+async function encodeProject(project, cfg, onProgress, onStage, own) {
   const { segments, timeline, style, media, silent } = project;
   let { W, H } = project;
   if (project.quality === '720' || project.quality === '2160') { const k = Number(project.quality) / Math.min(W, H); W = Math.round(W * k / 2) * 2; H = Math.round(H * k / 2) * 2; }
@@ -101,9 +119,20 @@ export async function fastExportVideo(project, cfg, onProgress, onStage) {
   let sched = null, sources = null;
   if (dynamic) {
     sched = bgSchedule(segments, timeline.duration, list.length, style, list.map(m => m.secs));
-    // zoneEl: الفيديو الأصلي اللي في المعاينة — تحليل «مكان الكلام» متخزّن عليه، فالتصدير بيقعد الكلام في نفس المكان بالظبط
-    sources = await Promise.all(list.map(async m => m.kind === 'video' ? { kind: 'video', el: await loadVideoSource(m.url), zoneEl: m.el } : m));
-    for (const m of sources) if (m.kind === 'video' && !m.zoneEl) m.zoneEl = m.el;
+    // نستنى كل التحميلات عشان لو واحدة فشلت نقدر نقفل الباقي من غير ما نلمس فيديو المعاينة.
+    const loaded = await Promise.allSettled(list.map(async m => {
+      if (m.kind !== 'video') return m;
+      const el = own(await loadVideoSource(m.url), v => {
+        if (ZONE_SRC.el === v) ZONE_SRC.el = null;
+        v.onloadeddata = v.onerror = null;
+        v.removeAttribute('src');
+        v.load();
+      });
+      return { kind: 'video', el, zoneEl: m.el || el };
+    }));
+    const failure = loaded.find(r => r.status === 'rejected');
+    if (failure) throw failure.reason;
+    sources = loaded.map(r => r.value);
   }
   const fade = dynamic && style.bgFade !== false ? 0.6 : 0;
   // فيديوهات الخلفية: بنحسب مسبقًا كل الإطارات المطلوبة من كل فيديو بالترتيب، ونفكها بـ Mediabunny.
@@ -117,15 +146,18 @@ export async function fastExportVideo(project, cfg, onProgress, onStage) {
     }
     await Promise.all(sources.map(async (m, k) => {
       if (m.kind !== 'video' || !reqs[k].length) return;
-      try { m.frames = await videoFrames(list[k].url, reqs[k]); } catch (e) { console.warn('mediabunny → seek', e); }
+      try {
+        const reader = own(await videoFrames(list[k].url, reqs[k]));
+        m.frames = recoverFrames(reader, m.el, seekVideo);
+      } catch (e) { console.warn('mediabunny → seek', e); }
     }));
   }
   let clock = { t: 0, dur: D };
   const drawItemAt = async (c, m, local) => {
     if (m.frames) {
-      const fr = await m.frames.next();
+      const fr = await m.frames.next(local);
       drawBackground(c, W, H, style, fr ? { kind: 'video', el: fr } : null, clock);
-      ZONE_SRC.el = m.zoneEl || m.el; // 📐 مكان الكلام يتحسب من الفيديو نفسه (كذا فريم)، مش من كل فريم
+      ZONE_SRC.el = m.zoneEl || m.el;
       return;
     }
     if (m.kind === 'video') await seekVideo(m.el, local);
@@ -150,6 +182,10 @@ export async function fastExportVideo(project, cfg, onProgress, onStage) {
   });
 
   let encodeError = null;
+  async function waitForRoom(encoder, limit) {
+    while (!encodeError && encoder.encodeQueueSize >= limit) await new Promise(r => setTimeout(r, 1));
+    if (encodeError) throw encodeError;
+  }
   // 🔁 مقطع Loop: بنحتفظ بالإطارات المترمّزة عشان «النسخة الطويلة» تتعمل منها من غير ترميز تاني
   const keep = style.loop ? { video: [], audio: [] } : null;
   const raw = (list, chunk, meta) => {
@@ -157,33 +193,33 @@ export async function fastExportVideo(project, cfg, onProgress, onStage) {
     chunk.copyTo(data);
     list.push({ data, type: chunk.type, ts: chunk.timestamp, dur: chunk.duration ?? 0, meta: meta?.decoderConfig ? meta : undefined });
   };
-  const venc = new VideoEncoder({
+  const venc = own(new VideoEncoder({
     output: (chunk, meta) => { muxer.addVideoChunk(chunk, meta); if (keep) raw(keep.video, chunk, meta); },
     error: e => { encodeError = e; },
-  });
+  }), closeEncoder);
   venc.configure(cfg.video.config);
 
   // الصوت
   if (cfg.audio) {
     onStage?.('ترميز الصوت…');
-    const aenc = new AudioEncoder({
+    const aenc = own(new AudioEncoder({
       output: (chunk, meta) => { muxer.addAudioChunk(chunk, meta); if (keep) raw(keep.audio, chunk, meta); },
       error: e => { encodeError = e; },
-    });
+    }), closeEncoder);
     aenc.configure(cfg.audio.config);
     const total = timeline.left.length;
     const step = 4096;
     for (let off = 0; off < total; off += step) {
+      await waitForRoom(aenc, 16);
       const n = Math.min(step, total - off);
       const data = new Float32Array(n * 2);
       data.set(timeline.left.subarray(off, off + n), 0);
       data.set(timeline.right.subarray(off, off + n), n);
       const ad = new AudioData({ format: 'f32-planar', sampleRate: SAMPLE_RATE, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(off / SAMPLE_RATE * 1e6), data });
-      aenc.encode(ad);
-      ad.close();
+      try { aenc.encode(ad); } finally { ad.close(); }
     }
     await aenc.flush();
-    aenc.close();
+    closeEncoder(aenc);
     if (encodeError) throw encodeError;
   }
 
@@ -238,22 +274,29 @@ export async function fastExportVideo(project, cfg, onProgress, onStage) {
     if (sa != null) drawSubCard(ctx, W, H, style, sa, textFont(style));
     if (waveform) drawWaveAt(ctx, W, H, timeline, t, style.accent);
 
+    await waitForRoom(venc, 8);
     const vf = new VideoFrame(canvas, { timestamp: Math.round(i * frameDur), duration: Math.round(frameDur) });
-    venc.encode(vf, { keyFrame: i % (FPS * 2) === 0 });
-    vf.close();
+    try { venc.encode(vf, { keyFrame: i % (FPS * 2) === 0 }); } finally { vf.close(); }
     if (encodeError) throw encodeError;
-    // منع تراكم الإطارات في الذاكرة
-    while (venc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 1));
     if (i % 10 === 0) {
       onProgress?.(i / totalFrames);
       await new Promise(r => setTimeout(r, 0));
     }
   }
-  sources?.forEach(m => m.frames?.close());
   await venc.flush();
-  venc.close();
+  closeEncoder(venc);
   if (encodeError) throw encodeError;
   muxer.finalize();
+  let missing = 0, recovered = 0;
+  for (const source of sources || []) {
+    if (!source.frames) continue;
+    missing += source.frames.stats.missing;
+    recovered += source.frames.stats.recovered;
+  }
+  if (missing) {
+    const warning = `⚠️ تعذّر فك ${missing} إطار من الخلفيات. استرجعنا ${recovered}، راجع حركة الخلفية.`;
+    project.qualityNote = [project.qualityNote, warning].filter(Boolean).join('\n');
+  }
   lastLoop = keep ? { ...keep, D: Math.round(D * 1e6), W, H, video: keep.video, vmux: cfg.video.mux, amux: cfg.audio?.mux || null } : null;
   onProgress?.(1);
   return new Blob([target.buffer], { type: 'video/mp4' });
