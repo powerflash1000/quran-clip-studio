@@ -1,12 +1,12 @@
 // 🐜 هوك أول الفيديو: حاجة صغيرة "حقيقية" على الشاشة في أول ٢–٤ ثواني تخلّي اللي بيقلّب يقف ويحط صباعه:
-// نمل ماشي، نحلة، دعسوقة، عنكبوت نازل بخيط، شعرة على الشاشة، نقط مية، ركن بيتحرق، شرخ في الإزاز.
+// نمل بيعدّي الشاشة من ركن لركن، نحلة، دعسوقة، عنكبوت نازل بخيط، شعرة على الشاشة، نقط مية، ركن بيتحرق، شرخ في الإزاز.
 // كله مرسوم بالكود ومتحرك، ومقاسه قريب من الحقيقي على الموبايل (ده اللي بيخدع العين).
 // 💡 نملة/نحلة/عنكبوت: ممكن تربطها بسورة النمل/النحل/العنكبوت.
 
 export const HOOKS = {
   '': 'من غير هوك',
-  ants: '🐜 نمل ماشي على الشاشة',
-  ant1: '🐜 نملة واحدة رايحة للنص',
+  ants: '🐜 نمل بيعدّي الشاشة (من تحت يمين لفوق شمال)',
+  ant1: '🐜 نملة واحدة بتعدّي الشاشة',
   bee: '🐝 نحلة ماشية وبتهز جناحاتها',
   ladybug: '🐞 دعسوقة',
   spider: '🕷️ عنكبوت نازل بخيط',
@@ -250,8 +250,19 @@ export function drawHook(g, W, H, style, t) {
       fn(x, y, a, size, moving ? tt * 22 : 0);
     }
   };
-  if (kind === 'ants') crawl((x, y, a, s, ph) => ant(g, x, y, a, s, ph), 3, u * 0.075, 0.42);
-  else if (kind === 'ant1') crawl((x, y, a, s, ph) => ant(g, x, y, a, s, ph), 1, u * 0.085, 0.42);
+  // 🐜 النمل بيعدّي الشاشة كلها: يدخل من الركن اللي تحت يمين ويخرج من الركن اللي فوق شمال، ويخلص قبل آخر مدة الهوك
+  const cross = (n, size) => {
+    for (let i = 0; i < n; i++) {
+      const off = (i - (n - 1) / 2) * 0.07; // كل نملة على خط موازي جنب التانية
+      const from = [W * (1.06 + off), H * (1.03 - off * 0.6)], to = [W * (-0.08 + off), H * (-0.04 - off * 0.6)];
+      const delay = i * 0.3, tt = Math.max(0, t - delay), speed = 1 / Math.max(0.6, (secs - delay) * 0.92), d = 0.02;
+      const [x, y] = walk(W, H, tt, i * 2.3, from, to, speed), [x2, y2] = walk(W, H, tt + d, i * 2.3, from, to, speed);
+      const a = Math.atan2(y2 - y, x2 - x), moving = Math.hypot(x2 - x, y2 - y) > 0.3;
+      ant(g, x, y, a, size, moving ? tt * 22 : 0);
+    }
+  };
+  if (kind === 'ants') cross(3, u * 0.075);
+  else if (kind === 'ant1') cross(1, u * 0.085);
   else if (kind === 'bee') crawl((x, y, a, s, ph) => bee(g, x, y, a, s, ph || t * 22, ph === 0 || Math.sin(t * 3) > 0.6), 1, u * 0.13, 0.38);
   else if (kind === 'ladybug') crawl((x, y, a, s, ph) => ladybug(g, x, y, a, s, ph), 1, u * 0.09, 0.38);
   else if (kind === 'spider') { const p = ease(clamp(t / (secs * 0.7))); spider(g, W * 0.62, H * (0.02 + 0.36 * p) + Math.sin(t * 2) * u * 0.006, u * 0.09, t * 6); }
@@ -263,7 +274,7 @@ export function drawHook(g, W, H, style, t) {
 }
 
 // 🖼️ للبوست/الصورة المصغّرة: لقطة ثابتة من الهوك في أحلى لحظة (النمل في نص الطريق، الحرق كامل، الشرخ ظاهر)
-const STILL_T = { ants: 2.1, ant1: 2.1, bee: 2.2, ladybug: 2.2, spider: 2.0, hair: 1, drops: 1.6, burn: 2.3, crack: 1.2 };
+const STILL_T = { ants: 1.5, ant1: 1.3, bee: 2.2, ladybug: 2.2, spider: 2.0, hair: 1, drops: 1.6, burn: 2.3, crack: 1.2 };
 export function drawHookStill(g, W, H, kind, scale = 100) {
   if (!kind || !HOOKS[kind]) return;
   drawHook(g, W, H, { hook: kind, hookSecs: 3, hookScale: scale }, STILL_T[kind] ?? 1.5);
