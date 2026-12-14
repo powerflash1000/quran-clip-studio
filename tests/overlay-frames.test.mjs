@@ -3,7 +3,7 @@
 // الشروط: الصور ورا بعض من غير فراغ ولا تداخل، ومجموع المدد = مدة الفيديو بالظبط،
 // وعدد الكلمات الظاهرة في التصدير = اللي المعاينة بتعرضه (shownAt في words.js).
 import assert from 'node:assert/strict';
-import { overlayFrames, monotonicTimes } from '../js/exporter.js';
+import { overlayFrames, monotonicTimes, FPS } from '../js/exporter.js';
 import { shownAt } from '../js/words.js';
 
 const EPS = 1e-9;
@@ -31,14 +31,33 @@ function checkCountsRise(frames, label) {
   }
 }
 
-// عدد الكلمات في التصدير عند اللحظة t لازم يساوي المعاينة.
-// بنقيس في نص كل صورة (بعيد عن الحدود) عشان فرق الـ 0.02 ثانية اللي في shownAt مايأثرش.
+// عدد الكلمات في التصدير عند اللحظة t لازم يساوي المعاينة (في نص كل صورة).
 function checkMatchesPreview(frames, label) {
   for (const f of frames) {
     if (f.count == null || f.to - f.from < 0.1) continue;
     const t = (f.from + f.to) / 2;
     const expected = shownAt(f.seg.wordTimes, t - f.seg.start);
     assert.equal(f.count, Math.min(expected, f.seg.wordTimes.length), `${label}: عند ${t.toFixed(2)} التصدير ${f.count} والمعاينة ${expected}`);
+  }
+}
+
+// نفس طريقة التصدير السريع (fastexport.js) في اختيار الصورة لكل إطار:
+// آخر صورة بدايتها <= وقت الإطار. وبنقارنها بالمعاينة في كل إطار (كل 1/25 ثانية)، مش في نص الصورة بس.
+function checkEveryFrame(frames, segments, duration, label) {
+  const total = Math.ceil(duration * FPS);
+  let fi = -1;
+  for (let i = 0; i < total; i++) {
+    const t = i / FPS;
+    while (fi + 1 < frames.length && frames[fi + 1].from <= t + 1e-6) fi++;
+    const f = frames[Math.max(0, fi)];
+    // المقطع اللي المعاينة بتعرضه عند t
+    let s = 0;
+    while (s + 1 < segments.length && segments[s + 1].start <= t) s++;
+    const seg = segments[s];
+    assert.equal(f.seg, seg, `${label}: إطار ${i} (${t.toFixed(2)}) بيعرض مقطع غلط`);
+    if (!seg.wordTimes?.length) continue;
+    const expected = Math.min(shownAt(seg.wordTimes, t - seg.start), seg.wordTimes.length);
+    assert.equal(f.count, expected, `${label}: إطار ${i} (${t.toFixed(2)}) التصدير ${f.count} كلمة والمعاينة ${expected}`);
   }
 }
 
@@ -65,7 +84,21 @@ test('توقيتات عادية مترتبة', () => {
   checkContiguous(frames, 4, 'عادية');
   checkCountsRise(frames, 'عادية');
   checkMatchesPreview(frames, 'عادية');
+  checkEveryFrame(frames, segs, 4, 'عادية');
   assert.equal(frames[frames.length - 1].count, 3);
+});
+
+test('كل إطار في التصدير = المعاينة، حتى لو وقت الكلمة بين إطارين', () => {
+  // 0.41: المعاينة بتظهرها عند إطار 0.40 (0.41 <= 0.40 + 0.02) — قبل الإصلاح التصدير كان بيأخرها لإطار 0.44
+  // (التوقيتات متختارة بعيد عن حدود الإطارات عشان أخطاء الكسور العشرية مايأثرش)
+  const segs = [
+    { start: 0, wordTimes: [0.01, 0.41, 0.93, 1.37, 1.79] },
+    { start: 2.03, wordTimes: [0.05, 0.57, 1.13] },
+  ];
+  const frames = overlayFrames(segs, 3.5);
+  checkContiguous(frames, 3.5, 'بين إطارين');
+  checkCountsRise(frames, 'بين إطارين');
+  checkEveryFrame(frames, segs, 3.5, 'بين إطارين');
 });
 
 test('توقيتات ملخبطة وفيها -1 (من غير الحماية كانت المدد بتزيد)', () => {
@@ -78,6 +111,7 @@ test('توقيتات ملخبطة وفيها -1 (من غير الحماية كا
   checkContiguous(frames, 5, 'ملخبطة');
   checkCountsRise(frames, 'ملخبطة');
   checkMatchesPreview(frames, 'ملخبطة');
+  checkEveryFrame(frames, segs, 5, 'ملخبطة');
 });
 
 test('كلمات متقاربة جدًا (أقل من 0.02 ثانية)', () => {
