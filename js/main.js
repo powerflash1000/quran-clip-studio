@@ -811,10 +811,12 @@ async function doExport(kind) {
       setLastExport(blob, `${baseName()}.mp4`, 'video/mp4');
       logExperiment(`${baseName()}.mp4`, d);
       renderLong();
-      if (project.qualityNote) setTimeout(() => status(project.qualityNote, null, true), 1500);
-      status(`✅ الفيديو جاهز (${fmtDur(d)})${project.usedFast ? ' — تصدير سريع ⚡' : ''}`);
-      if (project.style.hook && !project.usedFast) setTimeout(() => status('⚠️ الفيديو اتصدّر بالطريقة البطيئة (ffmpeg) لأن المتصفح مش بيدعم التصدير السريع — والهوك مش بيطلع فيها. صدّر من Chrome أو Edge على الكمبيوتر.', null, true), 1800);
-      else if (project.style.hook && project.style.loop) setTimeout(() => status('⚠️ الهوك ماطلعش لأن «🔁 مقطع بيلف (Loop)» شغال — اقفله وصدّر تاني.', null, true), 1800);
+      const exportNotes = [project.qualityNote].filter(Boolean);
+      const exportDoneMsg = `✅ الفيديو جاهز (${fmtDur(d)})${project.usedFast ? ' — تصدير سريع ⚡' : ''}`;
+      if (project.style.hook && !project.usedFast) exportNotes.push('⚠️ الفيديو اتصدّر بالطريقة البطيئة (ffmpeg) لأن المتصفح مش بيدعم التصدير السريع — والهوك مش بيطلع فيها. صدّر من Chrome أو Edge على الكمبيوتر.');
+      else if (project.style.hook && project.style.loop) exportNotes.push('⚠️ الهوك ماطلعش لأن «🔁 مقطع بيلف (Loop)» شغال — اقفله وصدّر تاني.');
+      statusText.style.whiteSpace = 'pre-line';
+      status([exportDoneMsg, ...exportNotes].join('\n'), null, exportNotes.length > 0);
     } else if (kind === 'filmora') {
       status('تجهيز حزمة Filmora…', null);
       const zip = await exportFilmoraPackage(project);

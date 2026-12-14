@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>اختبار استقرار تصدير 4K</title>
+<style>body{max-width:40rem;margin:6vh auto;padding:1rem;background:#102520;color:#eef8f2;font:18px/1.8 system-ui}button,select{font:inherit;padding:.35rem .8rem;border-radius:.5rem}button{background:#abe6c6;color:#102520}progress{display:block;width:100%;margin:1rem 0}video{max-height:45vh;width:100%}</style>
+<h1>اختبار استقرار تصدير 4K</h1>
+<p>فيديو طولي بخلفية ثابتة وعدّاد بيتغيّر كل ثانية، من غير صوت. التجربة بتستخدم ذاكرة الجهاز وممكن تاخد وقت. ابدأ بالعينة القصيرة.</p>
+<label>المدة <select id="duration"><option value="5">٥ ثواني</option><option value="60">دقيقة</option><option value="300">٥ دقايق</option></select></label>
+<button id="run">ابدأ التجربة</button> <button id="stop" disabled>إيقاف</button>
+<progress value="0" max="1"></progress><p role="status"></p><video controls muted playsinline hidden></video>
+<script type="module" src="./export-long.mjs"></script></html>
