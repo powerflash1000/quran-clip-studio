@@ -9,6 +9,10 @@ import { bgSchedule } from './bglist.js';
 
 export const FPS = 25;
 
+// المعاينة بتظهّر الكلمة قبل وقتها بـ 0.02 ثانية (shownAt في words.js: wordTimes[n] <= t + 0.02).
+// التصدير لازم يستخدم نفس الرقم، وإلا الكلمة في الفيديو المتصدّر ممكن تتأخر إطار كامل (0.04 ثانية) عن المعاينة.
+export const WORD_LEAD = 0.02;
+
 // ===== الصوت =====
 export async function exportAudio(format, timeline, onProgress, onLoad) {
   const wav = encodeWav(timeline);
@@ -99,9 +103,9 @@ export function overlayFrames(segments, duration) {
     const to = i + 1 < segments.length ? segments[i + 1].start : duration;
     const wt = monotonicTimes(seg.wordTimes);
     if (!wt?.length) { frames.push({ seg, count: null, from, to }); continue; }
-    // نقط التغيير: [عدد الكلمات الظاهرة, من]
+    // نقط التغيير: [عدد الكلمات الظاهرة, من] — الكلمة بتبدأ قبل وقتها بـ WORD_LEAD زي المعاينة بالظبط
     const pts = [[0, from]];
-    for (let k = 1; k <= wt.length; k++) pts.push([k, Math.max(from, Math.min(to, seg.start + wt[k - 1]))]);
+    for (let k = 1; k <= wt.length; k++) pts.push([k, Math.max(from, Math.min(to, seg.start + wt[k - 1] - WORD_LEAD))]);
     // لو نقطتين قريبين جدًا، التانية بتغطي على الأولى (عشان مجموع المدد يفضل مظبوط)
     const kept = [];
     for (let j = 0; j < pts.length; j++) {
