@@ -77,6 +77,7 @@ export function prepareDepth(el) {
 }
 // للاختبار أو لو المستخدم رفع خريطة عمق جاهزة
 export function setDepthMap(el, canvas) { depthOf.set(el, canvas); glCache.key = null; }
+export const getDepthMap = el => (el && depthOf.get(el)) || null;
 
 // ===== WebGL =====
 const VS = `attribute vec2 p; varying vec2 v; void main(){ v = vec2(p.x * .5 + .5, .5 - p.y * .5); gl_Position = vec4(p, 0., 1.); }`;
@@ -125,13 +126,14 @@ function texImage(el) {
 // حركة الكاميرا في اللحظة t — بتلف دورة كاملة وترجع لأولها (زي Ken Burns) فالـ Loop مابيبانش
 const PERIOD = 9;
 function camAt(style, clock) {
-  const amt = Math.max(0.2, Math.min(2.5, Number(style.depthAmt) || 1));
+  const amt = Math.max(0.2, Math.min(3, Number(style.depthAmt) || 1));
   const t = clock?.t ?? 1.2, dur = clock?.dur || 0;
   const P = dur > 0 ? dur / Math.max(1, Math.round(dur / PERIOD)) : PERIOD, ph = 2 * Math.PI * t / P;
   const m = style.depth3d || 'still';
-  if (m === 'drift') return { cam: [0.035 * Math.sin(ph), 0.012 * Math.sin(ph * 2)], push: 0, zoom: 1.07 + 0.03 * amt, amt };
-  if (m === 'dolly') { const k = (1 - Math.cos(ph)) / 2; return { cam: [0.004 * Math.sin(ph), 0], push: 0.12 * k, zoom: 1.05 + 0.08 * k + 0.02 * amt, amt }; }
-  if (m === 'orbit') return { cam: [0.05 * Math.sin(ph), 0.02 * Math.cos(ph)], push: 0.03, zoom: 1.1 + 0.04 * amt, amt };
+  // الحركة لازم تبان بالعين: إزاحة ~10% من الشاشة للقريب، والزوم بيغطي الحواف
+  if (m === 'drift') return { cam: [0.085 * Math.sin(ph), 0.03 * Math.sin(ph * 2)], push: 0, zoom: 1.12 + 0.05 * amt, amt };
+  if (m === 'dolly') { const k = (1 - Math.cos(ph)) / 2; return { cam: [0.012 * Math.sin(ph), 0], push: 0.38 * k, zoom: 1.08 + 0.12 * k + 0.04 * amt, amt }; }
+  if (m === 'orbit') return { cam: [0.1 * Math.sin(ph), 0.04 * Math.cos(ph)], push: 0.08, zoom: 1.16 + 0.06 * amt, amt };
   return { cam: [0, 0], push: 0, zoom: 1, amt: 0 };
 }
 

@@ -581,11 +581,12 @@
           <div class="grid2">
             <label>🌀 حركة بالعمق <select id="depth3d"></select></label>
             <label>🎞️ خارج الإطار <select id="popout"></select></label>
-            <label class="when-depth">قوة العمق <input type="range" id="depthAmt" min="0.4" max="2" step="0.1"></label>
+            <label class="when-depth">قوة العمق <input type="range" id="depthAmt" min="0.4" max="3" step="0.1"></label>
             <label class="when-pop">لون الإطار <input type="color" id="popColor"></label>
             <label class="when-pop span2">إيه اللي يطلع برّه؟ (يمين = القريب أوي بس) <input type="range" id="popCut" min="0.45" max="0.92" step="0.01"></label>
           </div>
           <p class="hint" id="d3-status"></p>
+          <canvas id="d3-thumb" hidden style="max-width:100%;border-radius:8px;display:block;margin:.3rem 0" title="الشمال: الصورة — اليمين: خريطة العمق (فاتح = قريب، غامق = بعيد). لو الخريطة باينة فيها شكل الحاجات يبقى الموديل اشتغل"></canvas>
           <p class="hint">بيشتغل على خلفية <b>صورة</b>: موديل ذكاء اصطناعي جوه المتصفح بيعرف إيه القريب وإيه البعيد في الصورة (ببلاش ومن غير مفتاح — أول مرة بيحمّل حوالي 25 ميجا). القريب بيتحرك أكتر من البعيد فالعين تحس إنه 3D، ومع «خارج الإطار» العنصر القريب بيطلع فوق الشريطين أو البرواز. بيتحرك في المعاينة وفي الفيديو، وبيلف دورة كاملة (ينفع مع الـ Loop). وهو شغال بيلغي «🎥 حركة الخلفية» والبرواز العادي. الآية بتترسم فوق كل ده زي ما هي.</p>
         </details>
         <h3>الجرافيك</h3>
