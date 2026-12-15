@@ -8395,6 +8395,27 @@ const PLAYER_TPLS = [
   ['🧸 ورقة لباد وورق شجر', '', 'assets/playerbg/04', 0, { x0: 0.14, y0: 0.31, x1: 0.86, y1: 0.65 }],
   ['🧸 كروشيه أخضر', '', 'assets/playerbg/05', 0, { x0: 0.16, y0: 0.27, x1: 0.85, y1: 0.72 }],
   ['🧸 قطيفة لافندر', '', 'assets/playerbg/06', 0, { x0: 0.16, y0: 0.27, x1: 0.84, y1: 0.72 }],
+  // 🧸 ٢٠ خلفية قطيفة إضافية (Higgsfield): كارت فاضي أو مساحة فاضية، والآية بتتكتب جوّاها
+  ['🧸 كارت وردي وقلوب', '', 'assets/velvetbg/01', 0, { x0: 0.12, y0: 0.28, x1: 0.88, y1: 0.7 }],
+  ['☁️ سحابة تيدي ونجوم', '', 'assets/velvetbg/02', 0, { x0: 0.16, y0: 0.43, x1: 0.84, y1: 0.66 }],
+  ['🕌 قوس قطيفة زيتي', '', 'assets/velvetbg/03', 0, { x0: 0.18, y0: 0.3, x1: 0.82, y1: 0.75 }, 'light'],
+  ['💜 قلب فرو ولولي', '', 'assets/velvetbg/04', 0, { x0: 0.22, y0: 0.22, x1: 0.78, y1: 0.52 }],
+  ['🛋️ كارت كابيتونيه عاجي', '', 'assets/velvetbg/05', 0, { x0: 0.15, y0: 0.24, x1: 0.85, y1: 0.76 }],
+  ['🌼 كارت مضلّع وأقحوان', '', 'assets/velvetbg/06', 0, { x0: 0.15, y0: 0.2, x1: 0.85, y1: 0.8 }],
+  ['🏮 قوس كريمي وفانوس', '', 'assets/velvetbg/07', 0, { x0: 0.14, y0: 0.36, x1: 0.84, y1: 0.82 }],
+  ['🍓 فوطة خوخي وفراولة', '', 'assets/velvetbg/08', 0, { x0: 0.14, y0: 0.22, x1: 0.86, y1: 0.75 }],
+  ['🎀 بيضاوي ذهبي نبيتي', '', 'assets/velvetbg/09', 0, { x0: 0.18, y0: 0.28, x1: 0.82, y1: 0.7 }],
+  ['✴️ نجمة فرو بيضا', '', 'assets/velvetbg/10', 0, { x0: 0.25, y0: 0.36, x1: 0.75, y1: 0.58 }],
+  ['🌈 كبسولة وقوس قزح', '', 'assets/velvetbg/11', 0, { x0: 0.16, y0: 0.25, x1: 0.84, y1: 0.78 }],
+  ['🌿 قوس كريمي زمردي', '', 'assets/velvetbg/12', 0, { x0: 0.16, y0: 0.28, x1: 0.84, y1: 0.88 }],
+  ['🍂 لبّاد وزرار خشب', '', 'assets/velvetbg/13', 0, { x0: 0.14, y0: 0.25, x1: 0.84, y1: 0.73 }],
+  ['💬 فقاعة كلام وسحاب', '', 'assets/velvetbg/14', 0, { x0: 0.1, y0: 0.33, x1: 0.9, y1: 0.58 }],
+  ['⬡ مسدّس لبّاد وليلك', '', 'assets/velvetbg/15', 0, { x0: 0.2, y0: 0.32, x1: 0.8, y1: 0.68 }],
+  ['⛰️ تلال لبّاد', '', 'assets/velvetbg/16', 0, { x0: 0.12, y0: 0.12, x1: 0.88, y1: 0.45 }],
+  ['🌙 ليل لبّاد وهلال', '', 'assets/velvetbg/17', 0, { x0: 0.1, y0: 0.32, x1: 0.9, y1: 0.66 }, 'light'],
+  ['🌷 جنينة كروشيه', '', 'assets/velvetbg/18', 0, { x0: 0.1, y0: 0.08, x1: 0.9, y1: 0.4 }],
+  ['🕌 ركن صلاة قطيفة', '', 'assets/velvetbg/19', 0, { x0: 0.1, y0: 0.06, x1: 0.9, y1: 0.38 }],
+  ['🌴 صحرا لبّاد', '', 'assets/velvetbg/20', 0, { x0: 0.1, y0: 0.12, x1: 0.88, y1: 0.5 }],
   ['🌷 توليب على حيطة', 'glass', 'assets/playerbg/07', 45], ['🌲 غابة ضباب', 'glass', 'assets/playerbg/08', 52], ['☁️ سحاب', 'glass', 'assets/playerbg/09', 50],
   ['🏔️ بحيرة الفجر', 'glass', 'assets/playerbg/10', 30], ['🫒 زيتون ورخام', 'plush', 'assets/playerbg/11', 55], ['🌙 هلال وصحرا', 'gold', 'assets/playerbg/12', 50],
   ['توليب أبيض', 'glass', '037', 62], ['ورق وورد', 'glass', '008', 58], ['ظل ورق شجر', 'felt', '017', 52], ['أبيض مكرمش', 'felt', '003', 52],
@@ -8408,11 +8429,11 @@ function setupPlayerTpls() {
   box.innerHTML = PLAYER_TPLS.map(([name, tone, bg], i) => `<button type="button" data-pt="${i}" title="${name}" style="${Array.isArray(bg) ? `background-image:linear-gradient(${bg[0]},${bg[1]})` : `background-image:url(${src(bg)}.thumb.jpg)`}">${tone ? `<i style="background:${TONE_SWATCH[tone]}"></i>` : ''}<span>${name}</span></button>`).join('');
   box.onclick = async e => {
     const b = e.target.closest('[data-pt]'); if (!b) return;
-    const [name, tone, bg, y, zbox] = PLAYER_TPLS[+b.dataset.pt];
+    const [name, tone, bg, y, zbox, ink] = PLAYER_TPLS[+b.dataset.pt];
     try {
       if (Array.isArray(bg)) Object.assign(state.style, { bgType: 'gradient', color1: bg[0], color2: bg[1] });
       else { status(`⏳ بيحمّل خلفية «${name}»…`); const blob = await (await fetch(`${src(bg)}.jpg`)).blob(); setMedia(new File([blob], `${name}.jpg`, { type: 'image/jpeg' })); }
-      if (zbox) Object.assign(state.style, { player: '', textZone: 'box', zoneBox: zbox, textInk: '', textColor: '#2b211a', subColor: '#4d4036', accent: '#8a6a3a', textFx: '', dim: 0, handSheet: '', ...(zbox.y1 - zbox.y0 < 0.15 ? { showLabel: false, showFooter: false } : {}) });
+      if (zbox) Object.assign(state.style, { player: '', textZone: 'box', zoneBox: zbox, textInk: '', ...(ink === 'light' ? { textColor: '#fff7ec', subColor: '#f2e6d8', accent: '#f3d9a4' } : { textColor: '#2b211a', subColor: '#4d4036', accent: '#8a6a3a' }), textFx: '', dim: 0, handSheet: '', velvet: false, ...(zbox.y1 - zbox.y0 < 0.15 ? { showLabel: false, showFooter: false } : {}) });
       else Object.assign(state.style, { player: tone, playerY: y, dim: tone === 'dark' || tone === 'gold' ? 0.15 : 0, handSheet: '', ...(state.style.textZone === 'box' ? { textZone: '' } : {}) });
       applyStyleToInputs(); persist(); scheduleDuration(); refreshPreview();
       status(`✅ «${name}» اتطبّق: كارت المشغّل + الخلفية. تقدر تغيّر الخلفية من «الخلفية» بأي صورة أو فيديو، أو تقفل الكارت من «🎵 كارت المشغّل».`);
