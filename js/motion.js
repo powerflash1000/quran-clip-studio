@@ -2,17 +2,20 @@
 // ومن غير نت بالـ CSP) — مايقدرش يوصل لمفاتيحك ولا لأي حاجة في البرنامج. بيرسم على OffscreenCanvas ويرجّع صورة لكل إطار.
 // المعاينة: آخر صورة جاهزة + طلب الإطار الجاي (async). التصدير: prepare(t) بيستنى الإطار بالظبط قبل الرسم.
 
+import { rigLib } from './rig.js';
+
 const SANDBOX = `<!doctype html><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'">
 <script>
 let fn = null, cv = null, g = null;
+const rig = (${rigLib.toString()})();
 const rand = n => { let x = (Math.floor(n) + 1) * 2654435761 >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; x = Math.imul(x, 3266489917) >>> 0; x ^= x >>> 16; return (x >>> 0) / 4294967296; };
 const clamp = x => Math.max(0, Math.min(1, x));
 const ease = { clamp, in: x => clamp(x) ** 2, out: x => 1 - (1 - clamp(x)) ** 2, inOut: x => { x = clamp(x); return x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2; }, back: x => { x = clamp(x); const c = 1.70158; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; } };
 onmessage = e => {
   const m = e.data || {};
   if (m.type === 'load') {
-    try { fn = new Function('ctx', 'W', 'H', 't', 'info', 'rand', 'ease', '"use strict";' + m.code); parent.postMessage({ type: 'loaded', id: m.id }, '*'); }
+    try { fn = new Function('ctx', 'W', 'H', 't', 'info', 'rand', 'ease', 'rig', '"use strict";' + m.code); parent.postMessage({ type: 'loaded', id: m.id }, '*'); }
     catch (err) { fn = null; parent.postMessage({ type: 'loaded', id: m.id, error: String(err && err.message || err) }, '*'); }
   } else if (m.type === 'frame') {
     try {
@@ -20,7 +23,7 @@ onmessage = e => {
       if (!cv || cv.width !== m.W || cv.height !== m.H) { cv = new OffscreenCanvas(m.W, m.H); g = cv.getContext('2d'); }
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.shadowBlur = 0; g.filter = 'none';
       g.clearRect(0, 0, m.W, m.H);
-      g.save(); fn(g, m.W, m.H, m.t, m.info, rand, ease); g.restore();
+      g.save(); fn(g, m.W, m.H, m.t, m.info, rand, ease, rig); g.restore();
       const bmp = cv.transferToImageBitmap();
       parent.postMessage({ type: 'frame', id: m.id, bmp }, '*', [bmp]);
     } catch (err) { parent.postMessage({ type: 'frame', id: m.id, error: String(err && err.message || err) }, '*'); }
