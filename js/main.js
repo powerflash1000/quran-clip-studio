@@ -29,6 +29,7 @@ import * as FX from './livefx.js';
 import { OBS } from './obs.js';
 import { THEMES, pick as pickOne } from './themes.js';
 import * as LLM from './llm.js';
+import * as VEL from './velvet.js';
 import { DEPTH_MOVES, POPOUTS, D3, prepareDepth, usesDepth, depthMoving } from './depth3d.js';
 import { lockLetters, stripMarks as stripTashkeel, hasMarks as hasTashkeel } from './tashkeel.js';
 import * as KW from './keywords.js';
@@ -2889,6 +2890,45 @@ function zikrBlockEl(b, i) {
   return li;
 }
 
+// ===== 🧸 استوديو القطيفة =====
+const VEL_KEYS = ['vPile', 'vColor', 'vBg', 'vBgColor', 'vShape', 'vDeco', 'vDecoColor', 'vStitch', 'vSize', 'vY', 'vSeed'];
+const VEL_TEXT = ['textZone', 'zoneBox', 'textColor', 'subColor', 'accent', 'dim', 'textInk', 'player'];
+// الكلام بيتكتب جوه الكارت: بنحسب صندوقه من الشكل والمقاس، ولونه على حسب لون القطيفة
+function applyVelvet(toggled = false, key = '') {
+  const st = state.style;
+  document.querySelectorAll('.when-velvet').forEach(e => { e.hidden = !st.velvet; });
+  if (toggled && st.velvet && !st._preVelvet) st._preVelvet = Object.fromEntries(VEL_TEXT.map(k => [k, st[k]]));
+  if (!st.velvet) {
+    if (toggled && st._preVelvet) { Object.assign(st, st._preVelvet); delete st._preVelvet; for (const k of VEL_TEXT) { const el = $('#' + k); if (el && st[k] != null && typeof st[k] !== 'object') el.value = st[k]; } }
+    persist(); refreshPreview(); return;
+  }
+  const A = ASPECTS[st.aspect] || ASPECTS['9:16'];
+  Object.assign(st, { textZone: 'box', zoneBox: VEL.velvetZone(A.w, A.h, st), dim: 0, textInk: '', player: '' }, toggled || key === 'vColor' || key === 'all' ? VEL.velvetInk(st) : {});
+  for (const k of ['textZone', 'textColor', 'subColor', 'accent', 'dim', 'textInk', 'player']) { const el = $('#' + k); if (el) el.value = st[k]; }
+  persist(); refreshPreview();
+}
+function setVelvet(p) {
+  Object.assign(state.style, p, { velvet: true });
+  for (const k of [...VEL_KEYS, 'velvet']) { const el = $('#' + k); if (!el) continue; if (el.type === 'checkbox') el.checked = !!state.style[k]; else el.value = state.style[k]; }
+  const first = !state.style._preVelvet;
+  if (first) state.style._preVelvet = Object.fromEntries(VEL_TEXT.map(k => [k, state.style[k]]));
+  applyVelvet(false, 'all');
+}
+// 🎲 شبكة اقتراحات: ١٢ تركيبة مختلفة، دوس على أي واحدة تتطبّق
+let velSeed = 1;
+function velvetGrid() {
+  const box = $('#v-grid-box'); box.hidden = false; box.innerHTML = '';
+  const A = ASPECTS[state.style.aspect] || ASPECTS['9:16'], k = 150 / A.w, w = Math.round(A.w * k), h = Math.round(A.h * k);
+  for (let i = 0; i < 12; i++) {
+    const p = VEL.randomVelvet(velSeed * 101 + i), c = Object.assign(document.createElement('canvas'), { width: w, height: h, title: 'دوس عشان تستخدم الشكل ده' });
+    c.style.cssText = 'width:100%;border-radius:8px;cursor:pointer';
+    VEL.drawVelvet(c.getContext('2d'), w, h, { ...p, vBg: p.vBg });
+    c.onclick = () => setVelvet(p);
+    box.appendChild(c);
+  }
+  velSeed++;
+}
+
 // ===== 🌀 3D خادع =====
 function syncDepthUI() {
   const on = usesDepth(state.style);
@@ -3474,7 +3514,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize', 'handPace', 'player', 'playerY', 'playerLikes', 'plushColor', 'plushRim', 'goldWrite', 'smokePal', 'smokeSize', 'smokeRoam', 'depth3d', 'depthAmt', 'popout', 'popColor', 'popCut'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize', 'handPace', 'player', 'playerY', 'playerLikes', 'plushColor', 'plushRim', 'goldWrite', 'smokePal', 'smokeSize', 'smokeRoam', 'depth3d', 'depthAmt', 'popout', 'popColor', 'popCut', 'velvet', 'vPile', 'vColor', 'vBg', 'vBgColor', 'vShape', 'vDeco', 'vDecoColor', 'vStitch', 'vSize', 'vY'];
 
 function applyStyleToInputs() {
   const st = state.style;
@@ -3491,6 +3531,7 @@ function applyStyleToInputs() {
   document.querySelectorAll('.when-player').forEach(e => { e.hidden = !st.player; });
   document.querySelectorAll('.when-gold').forEach(e => { e.hidden = !st.goldWrite; });
   if (typeof syncDepthUI === 'function') syncDepthUI();
+  document.querySelectorAll('.when-velvet').forEach(e => { e.hidden = !st.velvet; });
   syncInk(st.countInk || '');
   updateBgVisibility();
   renderReciters();
@@ -3559,7 +3600,7 @@ function setupStyle() {
   ctInk = inkUI('#ct-ink', '#ct-ink-pick', () => {});
   syncInk(state.style.countInk || '');
   $('#countTheme').innerHTML = $('#ct-theme').innerHTML = Object.entries(WHEEL_THEMES).map(([k, t]) => `<option value="${k}">🎨 ${t.name}</option>`).join('');
-  $('#mask').innerHTML = opts(MASKS); $('#maskBg').innerHTML = opts(MASK_BGS); $('#maskEdge').innerHTML = opts(MASK_EDGES); $('#hook').innerHTML = opts(HOOKS); $('#depth3d').innerHTML = opts(DEPTH_MOVES); $('#popout').innerHTML = opts(POPOUTS);
+  $('#mask').innerHTML = opts(MASKS); $('#maskBg').innerHTML = opts(MASK_BGS); $('#maskEdge').innerHTML = opts(MASK_EDGES); $('#hook').innerHTML = opts(HOOKS); $('#v-shuffle').onclick = () => setVelvet(VEL.randomVelvet(Date.now() % 100000)); $('#v-grid').onclick = velvetGrid; $('#depth3d').innerHTML = opts(DEPTH_MOVES); $('#popout').innerHTML = opts(POPOUTS); $('#vPile').innerHTML = opts(VEL.V_PILES); $('#vShape').innerHTML = opts(VEL.V_SHAPES); $('#vDeco').innerHTML = opts(VEL.V_DECOS); $('#vStitch').innerHTML = opts(VEL.V_STITCH); $('#vBg').innerHTML = opts(VEL.V_BGS); for (const id of ['vColor', 'vBgColor', 'vDecoColor']) $('#' + id).innerHTML = opts(VEL.V_COLOR_NAMES);
   $('#frame').innerHTML = opts(FRAMES); $('#kenBurns').innerHTML = opts(KEN_BURNS); $('#pattern').innerHTML = opts(PATTERNS);
   $('#subCardWhen').innerHTML = opts(BR.SUB_WHEN);
   for (const [id, o] of [['handlePos', BR.POSITIONS], ['logoPos', BR.POSITIONS], ['look', BR.LOOKS], ['light', BR.LIGHTS], ['cardTrans', BR.CARD_TRANS], ['bumper', BR.BUMPERS], ['subCard', BR.SUB_CARD], ['subCardPos', BR.SUB_POS]]) $('#' + id).innerHTML = opts(o);
@@ -3575,6 +3616,7 @@ function setupStyle() {
       if (k === 'handSheet') document.querySelectorAll('.when-sheet').forEach(e => { e.hidden = !v; });
       if (k === 'goldWrite') document.querySelectorAll('.when-gold').forEach(e => { e.hidden = !v; });
       if (['depth3d', 'popout'].includes(k)) { syncDepthUI(); if (v) kickDepth(); }
+      if (k === 'velvet' || VEL_KEYS.includes(k) || (k === 'aspect' && state.style.velvet)) applyVelvet(k === 'velvet', k);
       if (k === 'player') { document.querySelectorAll('.when-player').forEach(e => { e.hidden = !v; }); if (v) scheduleDuration(); }
       if (k === 'textZone' && v === 'auto' && !state.style.textInk) { state.style.textInk = 'auto'; $('#textInk').value = 'auto'; }
       if (k === 'bgSwitch') { $('#bgEvery-wrap').hidden = v === 'ayah'; $('#bgEvery-lbl').textContent = v === 'custom' ? 'المدة الافتراضية (ث)' : 'كل (ث)'; }
