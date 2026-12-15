@@ -7,6 +7,7 @@ import { keysFor, tokens as keyTokens, KEY_CATS } from './keywords.js';
 import { drawPaper, drawPen, drawInkwell, PAPERS } from './hand.js';
 import { frameGeom, artRect, kbAt, kbAmount, drawWall, drawFrameBorder, drawPattern } from './frame.js';
 import { usesDepth, drawDepth } from './depth3d.js';
+import { velvetOn, drawVelvet, velvetCardLum } from './velvet.js';
 
 // رسم الشرائح (النص فوق الخلفية) على Canvas.
 // نفس الدوال بتتستخدم في المعاينة وفي تصدير الفيديو والصور.
@@ -177,6 +178,12 @@ export function drawBackground(ctx, W, H, style, media, clock = null) {
 }
 function drawBackgroundBase(ctx, W, H, style, media, clock = null) {
   if (style?.bgType === 'motion' && MOTION_LAYER.draw?.(ctx, W, H, clock)) return;
+  // 🧸 مشهد القطيفة: خلفية قماش + كارت منفوخ + زينة (أو فوق خلفيتك لو اخترت «خلفيتي»)
+  if (velvetOn(style) && typeof document !== 'undefined') {
+    if (style.vBg === 'photo') drawBackgroundBase(ctx, W, H, { ...style, velvet: false }, media, clock);
+    drawVelvet(ctx, W, H, style);
+    return;
+  }
   // 🌀 3D خادع (عمق + خارج الإطار): على خلفية صورة بس، ولو العمق لسه بيتحسب بنرسم العادي
   if (usesDepth(style) && media?.kind === 'image' && media.el && typeof document !== 'undefined' && drawDepth(ctx, W, H, style, media.el, clock)) return;
   ZONE_SRC.el = media?.el || null; // 📐 مكان الكلام التلقائي بيحلل الخلفية دي
@@ -1152,7 +1159,8 @@ export function drawOverlay(ctx, W, H, seg, style) {
   // 🛟 أمان الألوان: لو لون الكلام قريب أوي من لون الخلفية (كلام غامق على فيديو ليل مثلًا) بنقلبه أبيض/غامق لوحده
   if (!ink && !style.hideText && !sheet) {
     let bl = null;
-    if (style.bgType === 'motion') bl = 0.18; // مشاهد الموشن بتسيب مكان الكلام غامق
+    if (velvetOn(style)) bl = velvetCardLum(style); // 🧸 الكلام جوه كارت القطيفة: المهم لون الكارت مش الخلفية
+    else if (style.bgType === 'motion') bl = 0.18; // مشاهد الموشن بتسيب مكان الكلام غامق
     else if (style.bgType === 'paper') bl = style.paper === 'kraft' ? 0.6 : 0.88;
     else if (ZONE_SRC.el && style.bgType !== 'color' && style.bgType !== 'gradient') bl = textBgLum(ZONE_SRC.el);
     else if (style.color1) bl = style.bgType === 'gradient' && style.color2 ? (luma(style.color1) + luma(style.color2)) / 2 : luma(style.color1);
