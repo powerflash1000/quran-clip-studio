@@ -30,13 +30,21 @@ async function getEstimator() {
   estimator = (async () => {
     setState('loading', 'بيحمّل موديل العمق (أول مرة بس، حوالي 25 ميجا)…');
     const tf = await import(/* @vite-ignore */ TF_URL);
-    const device = typeof navigator !== 'undefined' && navigator.gpu ? 'webgpu' : 'wasm';
+    // كارت الشاشة (WebGPU): بنجرّبه بس لو المتصفح فعلًا ادّانا adapter. لو فشل مرة، الـ onnxruntime بيفضل
+    // «مسمّم» ومابيرضاش يشتغل على المعالج كمان — فبنفتكر الفشل ونستخدم المعالج (WASM) على طول من المرة الجاية.
+    const NO_GPU = 'qcs:depthNoGpu';
+    let noGpu = false; try { noGpu = localStorage.getItem(NO_GPU) === '1'; } catch { /* */ }
+    let gpu = false;
+    if (!noGpu && typeof navigator !== 'undefined' && navigator.gpu) { try { gpu = !!(await navigator.gpu.requestAdapter()); } catch { gpu = false; } }
+    try { const w = tf.env.backends.onnx.wasm; w.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1; w.proxy = false; } catch { /* */ }
     let lastErr;
     for (const id of MODELS) {
-      for (const dev of device === 'webgpu' ? ['webgpu', 'wasm'] : ['wasm']) {
-        try { return { tf, pipe: await tf.pipeline('depth-estimation', id, { device: dev }) }; } catch (e) { lastErr = e; }
+      for (const dev of gpu ? ['webgpu', 'wasm'] : ['wasm']) {
+        try { return { tf, pipe: await tf.pipeline('depth-estimation', id, { device: dev, ...(dev === 'wasm' ? { dtype: 'q8' } : {}) }) }; }
+        catch (e) { lastErr = e; if (dev === 'webgpu') { gpu = false; try { localStorage.setItem(NO_GPU, '1'); } catch { /* */ } } }
       }
     }
+    if (/webgpu/i.test(String(lastErr?.message || lastErr))) throw new Error('كارت الشاشة رفض يشتغل، واتحفظ إننا نستخدم المعالج بداله. اعمل تحديث للصفحة (Ctrl+F5) وجرّب تاني.');
     throw lastErr || new Error('ماقدرتش أحمّل موديل العمق');
   })();
   try { return await estimator; } catch (e) { estimator = null; throw e; }
