@@ -161,11 +161,12 @@ async function geminiGenerate(c, body) {
     + (yt ? 'جوجل بيقبل روابط يوتيوب العامة بس (مش فيسبوك/تيك توك/فيديو خاص). نزّل الفيديو وارفعه كملف.' : what === 'الصوت' ? 'غالبًا الملف الصوتي نفسه فيه مشكلة (فاضي أو صغير أوي). جرّب مقطع تاني أو حوّل الملف لـ MP3.' : 'ابعتلي اسم الزرار اللي دوست عليه وصورة الرسالة.')
     + `\n(${last?.raw || ''})`);
 }
-async function callGemini(c, system, user) {
+async function callGemini(c, system, user, opts = {}) {
   const j = await geminiGenerate(c, {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts: [{ text: user }] }],
-    generationConfig: { responseMimeType: 'application/json' },
+    // كود الموشن طويل: من غير حد أعلى واضح كان الرد بيتقطع في النص
+    generationConfig: { responseMimeType: 'application/json', ...(opts.maxTokens ? { maxOutputTokens: opts.maxTokens } : {}) },
   });
   const text = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
   if (!text) throw new Error('Gemini رجّع رد فاضي' + (j.candidates?.[0]?.finishReason ? ` (${j.candidates[0].finishReason})` : ''));
@@ -219,7 +220,8 @@ async function callClaude({ key, model }, system, user, opts = {}) {
       max_tokens: opts.maxTokens || 4000,
       system,
       messages: [{ role: 'user', content: user }],
-      output_config: { effort: 'low' },
+      // low للكلام القصير (هاشتاجات وافتتاحيات)؛ الموشن بيطلب high لأن كود الرسم الطويل محتاج تفكير
+      output_config: { effort: opts.effort || 'low' },
       fallbacks: 'default',
     }),
   });
@@ -692,29 +694,47 @@ export async function designFromMedia(src) {
   return out;
 }
 
-// ٢) «ولّد موشن»: الموديل بيكتب كود Canvas بيرسم الخلفية المتحركة بس — النص (آيات/حديث/دعاء) البرنامج بيكتبه من المصدر
-const MOTION_RULES = `You are a senior motion designer who writes JavaScript Canvas 2D code for vertical short videos (reels) of Islamic content (Quran, hadith, dua).
-You write ONLY the animated visual layer; the app draws the exact religious text itself on top. You never write, change or draw the text.
-Hard rules for the code:
-- It is the BODY of: function draw(ctx, W, H, t, info, rand, ease) { …your code… } — called for every frame.
+// ٢) «ولّد موشن»: الموديل بيكتب كود Canvas للطبقة المتحركة — ناس وحيوانات ومشاهد وأرقام ولافتات مسموحة (طلب المالك 2026-12-15).
+// الممنوع بس: كتابة أو رسم النص الديني نفسه (البرنامج بيكتبه من المصدر)، وتصوير الله أو الأنبياء أو الصحابة أو الملائكة.
+// 🧰 الموديل عنده مكتبة kit جاهزة جوه الصندوق المعزول (motion.js ← buildKit): شخصيات وحيوانات ومناظر وعدّادات متظبطة ومتجرّبة.
+const MOTION_RULES = `You are a world-class motion designer and creative coder (the level of Kurzgesagt, Apple keynotes and top Instagram reels). You write JavaScript Canvas 2D code for vertical short videos about Islamic content (Quran, hadith, dua, reminders).
+The app draws the exact religious text (Quran ayat, hadith, dua) itself on top. Never write, paraphrase, translate or draw any Quran, hadith or dua text.
+Everything else is allowed and encouraged when it serves the video: people and characters (walking, sitting, reading, praying, working, families, crowds), animals (cats, birds, horses, camels…), objects, nature, cities, scenes, numbers, counters, statistics, charts, icons, short labels and kinetic typography in any language. Always follow the user's direction exactly — it overrides the default style.
+Only two content limits: never depict God, prophets, companions of the Prophet ﷺ or angels as figures; keep everything modest and respectful.
+Code contract:
+- It is the BODY of: function draw(ctx, W, H, t, info, rand, ease, kit) { …your code… } — called for every frame.
 - Paint the whole frame every call (start by filling the background).
-- Deterministic: derive everything from t and info. Never use Math.random, Date, performance, setTimeout or requestAnimationFrame. rand(n) returns a stable number 0..1 for an integer n (use it for star/particle positions). ease has: inOut(x), out(x), in(x), back(x), clamp(x).
-- info = { dur (seconds), p (0..1 whole video), seg (index of the current sentence/card), segCount, segP (0..1 inside the current sentence), segStarts (array of start times in seconds), text: {x,y,w,h} (where the app writes the text) }.
-- No text, letters, digits or words of any language, no fillText/strokeText. No people, faces, hands, prophets or angels; no musical instruments. No images, fetch, DOM, eval or globals.
-- Keep info.text readable: behind that box keep things calm and dark/low-contrast (you may add a soft dark vignette there); put the strong action around it (bottom, top, sides).
-- Performance: at most ~3000 draw calls per frame, loops ≤ 2000 iterations, shadowBlur ≤ 30, no getImageData/putImageData, no filter.
-- Make it beautiful and premium: a clear visual metaphor for the MEANING of the text that evolves sentence by sentence (use info.seg and info.segP to stage the story: something grows, fills, lights up, opens…). If the text is plain, keep it elegant and calm (soft light, particles, slow gradients) — not every text needs a metaphor. Smooth easing, no flicker, vertical 9:16 composition, modest and respectful.
+- Deterministic: derive everything from t and info. Never use Math.random, Date, performance, setTimeout or requestAnimationFrame. rand(n) returns a stable number 0..1 for an integer n (use it for star/particle/crowd positions). ease has: inOut(x), out(x), in(x), back(x), clamp(x).
+- info = { dur (seconds), p (0..1 whole video), seg (index of the current sentence/card), segCount, segP (0..1 inside the current sentence), segStarts (array of start times in seconds), text: {x,y,w,h} (where the app writes the religious text) }.
+- fillText/strokeText are allowed for numbers, counters, labels and decorative words (never for the religious text). Use system fonts such as 'bold 96px sans-serif'.
+- No images, fetch, DOM, eval or globals (the code runs in an offline sandbox).
+kit — a ready-made, tested drawing library. Use it first: it is consistent, fast and already animated. Sizes are pixels; characters stand on the point x,y (the ground under their feet); the last argument o is an optional options object.
+- Characters: kit.person(ctx,x,y,height,t,{pose:'walk'|'run'|'stand'|'sit'|'read'|'dua'|'wave', facing:1|-1, color, pants, skin, hair, head:'hair'|'cap'|'hijab'|'none', scarf, robe:true, speed, phase, seat:false}) — flat faceless explainer style; 'read' sits holding a book, 'dua' raises both hands. kit.cat(ctx,x,y,length,t,{pose:'walk'|'sit'|'sleep', facing, color, speed}). kit.camel(ctx,x,y,height,t,{facing,color,speed}). kit.bird(ctx,x,y,span,t,{color,phase}). kit.flock(ctx,W,H,t,{n,y,color,speed,size,dir}).
+- Scenery: kit.sky(ctx,W,H,{top,mid,bottom}), kit.sun(ctx,x,y,r,{color,glow}), kit.moon(ctx,x,y,r,{color,sky,phase}), kit.stars(ctx,W,H,t,{n,h,color,seed}), kit.clouds(ctx,W,H,t,{n,y,h,color,speed,size,alpha}), kit.hills(ctx,W,H,{y,amp,color,seed,t,speed,detail}) (layer several for parallax), kit.city(ctx,W,H,{y,color,lights,seed,t,speed,n}), kit.mosque(ctx,x,y,size,{color,lights}), kit.palm(ctx,x,y,height,t,{color,trunk}), kit.tree(ctx,x,y,height,t,{color,trunk}), kit.ground(ctx,W,H,y,color).
+- Atmosphere: kit.rain(ctx,W,H,t,{n,color,angle,speed,len}), kit.particles(ctx,W,H,t,{n,color,size,rise,drift,seed,alpha}), kit.glow(ctx,x,y,r,color,alpha), kit.vignette(ctx,W,H,alpha), kit.textPanel(ctx,info,{color,alpha,radius,pad}) (a soft dark panel behind the religious text).
+- Numbers and data: kit.counter(ctx,x,y,from,to,p,{size,color,font,weight,prefix,suffix,digits:'ar'|'en',decimals,align,pop}) returns the shown value; kit.label(ctx,text,x,y,{size,color,font,weight,align,alpha,bg,pad}); kit.bar(ctx,x,y,w,h,p,{color,bg,radius}); kit.ring(ctx,x,y,r,p,{color,bg,width}); kit.barChart(ctx,x,y,w,h,values,p,{colors,bg,labels,showValues,digits,decimals}); kit.fmt(n,{digits,decimals}).
+- Motion: kit.camera(ctx,W,H,{zoom,x,y}) (wrap it in ctx.save()/ctx.restore()), kit.across(t,{from,to,speed,offset}) loops a position across the screen, kit.fade(info,i,edge) is the alpha of sentence i, kit.lerp(a,b,k), kit.shade(hex,amount), kit.rgba(hex,alpha), kit.roundRect(ctx,x,y,w,h,r).
+- Example: kit.sky(ctx,W,H,{top:'#0b1a36',bottom:'#f0a96b'}); kit.hills(ctx,W,H,{y:0.8,color:'#2b3550',t,speed:20}); kit.person(ctx,kit.across(t,{from:-100,to:W+100,speed:110}),H*0.86,H*0.2,t,{pose:'walk',head:'cap'}); kit.cat(ctx,W*0.3,H*0.87,H*0.09,t,{pose:'sit'});
+Craft — this is what makes it premium:
+- Build the scene from kit first, then add your own props, details, extra helpers and effects on top. Write your own drawing only for what the kit does not have, and reuse it as helper functions.
+- Own characters (only when the kit has no match): flat-vector explainer style built from shapes and Path2D (head, hair, torso, limbs as rounded segments joined at shoulders, elbows, hips and knees) with 2–4 tones and a soft ground shadow; animate joints with sin() cycles.
+- Scenes: layered parallax (far, mid, near), slow camera moves (push-in, pan), light from gradients, depth with atmospheric fade.
+- Numbers: count up with easing, pop in with ease.back, accent colours; charts and bars grow.
+- Stage the story with info.seg and info.segP: each sentence gets its own beat (enter → act → settle) with smooth transitions; no flicker, vertical 9:16 composition.
+- Readability: keep the area behind info.text calmer and darker (kit.textPanel or a soft vignette), or place the action above, below and around it.
+- Performance: aim under ~40 ms per frame at 1080×1920. shadowBlur only on a few large shapes (never per particle), no getImageData/putImageData, no ctx.filter, loops under ~5000 iterations.
 Return JSON only: {"title":"Arabic name 2-4 words","idea":"one Egyptian Arabic sentence explaining the visual idea","code":"…"}`;
 export async function generateMotion({ text, kind = 'نص ديني', style = null, idea = '', fix = null, prev = null, change = '' }) {
   const c = config();
   if (!c.provider || !c.key) throw new Error('محتاج تختار مزوّد وتحط المفتاح في ⚙️ الإعدادات ← ✨ مساعد الكتابة');
   let task = `Content type: ${kind}\nThe text shown on screen (for meaning only — do not draw it):\n«${String(text).slice(0, 2500)}»\n`;
   if (style) task += `\nMatch this visual style (from a reference video the user liked — same spirit, your own drawing):\n${JSON.stringify(style).slice(0, 2000)}\n`;
-  if (idea) task += `\nUser's extra direction: ${idea}\n`;
+  if (idea) task += `\nUser's direction (follow it exactly — it overrides the default style): ${idea}\n`;
   if (prev && change) task += `\nHere is the current code. Apply this change and return the full new code: ${change}\n---\n${prev.slice(0, 12000)}\n---\n`;
   if (prev && fix) task += `\nThe previous code failed with this error, fix it and return the full code:\n${fix}\n---\n${prev.slice(0, 12000)}\n---\n`;
   let raw, out;
-  try { raw = await CALLERS[c.provider](c, MOTION_RULES, task, { maxTokens: 12000 }); } catch (e) {
+  // كود رسم غني (شخصيات ومشاهد) أطول بكتير من الهاشتاجات: حد أعلى أكبر، و Claude بمجهود عالي
+  try { raw = await CALLERS[c.provider](c, MOTION_RULES, task, { maxTokens: 24000, effort: 'high' }); } catch (e) {
     if (e instanceof TypeError) throw new Error('الطلب ماوصلش للخدمة (النت أو الحجب). جرّب تاني، أو جرّب مزوّد تاني.');
     throw e;
   }
