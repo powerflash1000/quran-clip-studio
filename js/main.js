@@ -29,7 +29,7 @@ import * as FX from './livefx.js';
 import { OBS } from './obs.js';
 import { THEMES, pick as pickOne } from './themes.js';
 import * as LLM from './llm.js';
-import { DEPTH_MOVES, POPOUTS, D3, prepareDepth, usesDepth, depthMoving } from './depth3d.js';
+import { DEPTH_MOVES, POPOUTS, D3, prepareDepth, usesDepth, depthMoving, getDepthMap } from './depth3d.js';
 import { lockLetters, stripMarks as stripTashkeel, hasMarks as hasTashkeel } from './tashkeel.js';
 import * as KW from './keywords.js';
 import * as CMP from './compile.js';
@@ -2894,13 +2894,30 @@ function syncDepthUI() {
   const on = usesDepth(state.style);
   document.querySelectorAll('.when-depth').forEach(e => { e.hidden = !on; });
   document.querySelectorAll('.when-pop').forEach(e => { e.hidden = !state.style.popout; });
+  showDepthThumb();
 }
 function kickDepth() {
   const m = bgMedia();
   if (state.style.bgType !== 'media' || m?.kind !== 'image') { D3.onChange?.('need', '⚠️ الـ 3D بيشتغل على خلفية «صورة». اختار صورة من الخلفيات (مش لون ولا فيديو).'); return; }
   prepareDepth(m.el).then(() => refreshPreview()).catch(() => {});
 }
-D3.onChange = (st, msg) => { const el = $('#d3-status'); if (el) { el.textContent = msg; el.classList.toggle('error', st === 'error'); } };
+const D3_COLORS = { loading: '#8a6d1a', working: '#8a6d1a', ready: '#1f7a3a', error: '#b3261e', need: '#b3261e' };
+D3.onChange = (st, msg) => {
+  const el = $('#d3-status');
+  if (el) { el.textContent = msg; el.style.color = D3_COLORS[st] || ''; el.style.fontWeight = '700'; }
+  showDepthThumb();
+};
+// 👁️ صورة خريطة العمق جنب الصورة الأصلية: تتأكد بعينك إن الموديل اشتغل (فاتح = قريب، غامق = بعيد)
+function showDepthThumb() {
+  const cv = $('#d3-thumb'); if (!cv) return;
+  const m = bgMedia(), d = m?.kind === 'image' ? getDepthMap(m.el) : null;
+  cv.hidden = !d || !usesDepth(state.style);
+  if (cv.hidden) return;
+  const h = 150, w1 = Math.round(h * d.width / d.height);
+  cv.width = w1 * 2 + 6; cv.height = h;
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, cv.width, h); g.drawImage(m.el, 0, 0, w1, h); g.drawImage(d, w1 + 6, 0, w1, h);
+}
 
 // ===== ✨ شكّل (حديث/ذكر/نص خاص) — الحركات بس، والحروف مقفولة =====
 function wireTashkeel(li, b, apply) {
