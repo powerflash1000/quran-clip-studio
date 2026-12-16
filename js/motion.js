@@ -56,15 +56,43 @@ export function buildKit(rand, ease) {
     const legs = o.robe ? top : (o.pants || '#2f3542');
     const seated = pose === 'sit' || pose === 'read';
     const ph = (t * num(o.speed, 1) * (pose === 'run' ? 2.6 : 1.7) + num(o.phase, 0)) * TAU;
-    groundShadow(ctx, x, y, h * (seated ? 0.24 : 0.17));
-    ctx.save(); ctx.translate(x, y); ctx.scale(f * k, k);
+    groundShadow(ctx, x, y, h * (seated || pose === 'sujud' || pose === 'kneel' ? 0.24 : 0.17) * (o.lift ? Math.max(0.4, 1 - num(o.lift, 0) / (h * 2)) : 1));
+    ctx.save(); ctx.translate(x, y - num(o.lift, 0)); ctx.scale(f * k, k);
     let hipY = seated ? -26 : -50, lean = 0;
     if (pose === 'walk') hipY -= Math.abs(Math.sin(ph)) * 1.6;
     if (pose === 'run') { hipY -= Math.abs(Math.sin(ph)) * 3.5; lean = 0.16; }
+    // 🕌 وضعيات الصلاة وحركات الأكشن: زاوية الجسم (tor) + الرجلين والدراعين + ارتفاع الحوض. لو pose كائن { from, to, k } بيتمزج بين وضعيتين
+    const BODY = {
+      takbir: { tor: 0, L: [[0.03, 0.03], [-0.03, -0.03]], A: [[1.15, 3.0], [1.05, 2.95]] },
+      qiyam: { tor: 0, L: [[0.03, 0.03], [-0.03, -0.03]], A: [[0.15, 1.75], [0.1, 1.7]] },
+      ruku: { tor: Math.PI / 2 - 0.05, hip: -49, L: [[0.03, 0.03], [-0.02, -0.02]], A: [[-0.84, -0.84], [-0.8, -0.8]] },
+      kneel: { tor: 0.06, hip: -11, L: [[1.12, -Math.PI / 2], [1.05, -Math.PI / 2 + 0.05]], A: [[0.9, 1.3], [0.8, 1.2]] },
+      sujud: { tor: 1.95, hip: -23.5, L: [[0.35, -Math.PI / 2], [0.4, -Math.PI / 2 + 0.05]], A: [[1.3, -1.4], [1.25, -1.35]] },
+      crouch: { tor: 0.5, hip: -35, L: [[1.0, -0.5], [0.85, -0.6]], A: [[-0.9, -0.6], [-1.0, -0.7]] },
+      jump: { tor: 0.3, hip: -42, L: [[1.3, -0.1], [1.1, -0.3]], A: [[2.3, 2.6], [2.1, 2.4]] },
+      fall: { tor: -0.5, hip: -46, L: [[0.5, 0.2], [-0.3, -0.6]], A: [[2.6, 2.9], [1.9, 2.2]] },
+      sad: { tor: 0.2, head: 0.5, L: [[0.03, 0.03], [-0.03, -0.03]], A: [[0.08, 0.12], [0.04, 0.08]] },
+    };
+    const mixB = (a, b, k) => ({ tor: lerp(a.tor || 0, b.tor || 0, k), head: lerp(a.head || 0, b.head || 0, k), hip: lerp(a.hip ?? -50, b.hip ?? -50, k),
+      L: a.L.map((l, i) => [lerp(l[0], b.L[i][0], k), lerp(l[1], b.L[i][1], k)]), A: a.A.map((l, i) => [lerp(l[0], b.A[i][0], k), lerp(l[1], b.A[i][1], k)]) });
+    const STAND_B = { tor: 0, L: [[0.04, 0.04], [-0.04, -0.04]], A: [[0.06, 0.12], [-0.06, 0.02]] };
+    let body = null;
+    if (o.from && o.to) body = mixB(BODY[o.from] || STAND_B, BODY[o.to] || STAND_B, ease.inOut(cl(num(o.k, 0))));
+    else if (BODY[pose]) body = BODY[pose];
+    let tor = lean, headTilt = 0;
+    if (body) { tor = body.tor || 0; headTilt = body.head || 0; hipY = body.hip ?? -50; }
+    if (pose === 'climb') { // طلوع سلم: ركبة عالية وميلة لقدّام (حرّك y مع درجات السلم)
+      lean = tor = 0.22; hipY = -47 - Math.abs(Math.sin(ph)) * 2;
+    }
     const breath = Math.sin(t * 2.2 + num(o.phase, 0) * 3);
-    const shY = hipY - 30 + (seated ? 0 : breath * 0.2), shX = Math.sin(lean) * 30;
+    const bent = Math.abs(tor) > 0.3;
+    const shY = bent ? hipY - Math.cos(tor) * 30 : hipY - 30 + (seated ? 0 : breath * 0.2), shX = Math.sin(bent ? tor : lean) * 30;
     let L = [[0.04, 0.04], [-0.04, -0.04]], A;
-    if (pose === 'walk' || pose === 'run') {
+    if (body) { L = body.L; A = body.A; }
+    else if (pose === 'climb') {
+      L = [0, Math.PI].map(o2 => { const c = Math.cos(ph + o2), a = Math.sin(ph + o2) * 0.5 + Math.max(0, c) * 0.45; return [a, a - 0.15 - Math.max(0, c) * 1.35]; });
+      A = [0, Math.PI].map(o2 => { const a = -Math.sin(ph + o2) * 0.45; return [a, a + 0.4]; });
+    } else if (pose === 'walk' || pose === 'run') {
       const amp = pose === 'run' ? 0.75 : 0.45, bend = pose === 'run' ? 1.3 : 0.75, aAmp = pose === 'run' ? 0.9 : 0.5, el = pose === 'run' ? 1.4 : 0.35;
       L = [0, Math.PI].map(o2 => { const a = Math.sin(ph + o2) * amp; return [a, a - Math.max(0, Math.cos(ph + o2)) * bend]; });
       A = [0, Math.PI].map(o2 => { const a = -Math.sin(ph + o2) * aAmp; return [a, a + el]; });
@@ -91,19 +119,30 @@ export function buildKit(rand, ease) {
     leg(L[0], shade(legs, -0.25));
     leg(L[1], legs);
     ctx.fillStyle = top; ctx.beginPath();
-    const bot = o.robe ? (seated ? hipY + 4 : -7) : hipY + 3, bw = o.robe ? 13 : 8;
-    ctx.moveTo(shX - 9, shY); ctx.lineTo(shX + 9, shY); ctx.lineTo(bw, bot); ctx.lineTo(-bw, bot); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.arc(shX, shY + 3, 9, Math.PI, TAU); ctx.fill();
+    if (bent || (body && (pose === 'kneel' || o.to === 'kneel' || o.from === 'kneel'))) {
+      // جسم مايل (ركوع/سجود/قعدة): الجسم على طول المحور، والتوب فوق الفخدين
+      const ux = Math.sin(tor), uy = -Math.cos(tor), nx = -uy, ny = ux;
+      ctx.moveTo(shX + nx * 9, shY + ny * 9); ctx.lineTo(shX - nx * 9, shY - ny * 9); ctx.lineTo(-nx * 9 - ux * 3, hipY - ny * 9 - uy * 3); ctx.lineTo(nx * 9 - ux * 3, hipY + ny * 9 - uy * 3); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(shX, shY, 9, 0, TAU); ctx.fill();
+      if (o.robe) { ctx.strokeStyle = top; ctx.lineWidth = 15; ctx.lineCap = 'round'; for (const l of L) { ctx.beginPath(); ctx.moveTo(0, hipY); ctx.lineTo(Math.sin(l[0]) * 24, hipY + Math.cos(l[0]) * 24); ctx.stroke(); } }
+    } else {
+      const bot = o.robe ? (seated ? hipY + 4 : -7) : hipY + 3, bw = o.robe ? 13 : 8;
+      ctx.moveTo(shX - 9, shY); ctx.lineTo(shX + 9, shY); ctx.lineTo(bw, bot); ctx.lineTo(-bw, bot); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(shX, shY + 3, 9, Math.PI, TAU); ctx.fill();
+    }
     if (pose === 'read') {
       ctx.save(); ctx.translate(shX + 19, shY + 15); ctx.rotate(-0.5);
       ctx.fillStyle = o.book || '#7a2e2e'; ctx.fillRect(-7, -5, 14, 10);
       ctx.fillStyle = '#f3ead7'; ctx.fillRect(-6, -4.2, 5.6, 8.4); ctx.fillRect(0.4, -4.2, 5.6, 8.4);
       ctx.restore();
     }
-    const hx = shX + (pose === 'read' ? 2 : 0), hy = shY - 12 + (pose === 'read' ? 1.5 : 0);
+    const ht = bent || headTilt ? tor + headTilt : 0;
+    let hx = shX + (pose === 'read' ? 2 : 0), hy = shY - 12 + (pose === 'read' ? 1.5 : 0);
+    if (ht) { hx = shX + Math.sin(ht) * 12; hy = shY - Math.cos(ht) * 12; }
     ctx.strokeStyle = skin; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(shX, shY + 1); ctx.lineTo(hx, hy + 4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(shX, shY + 1); ctx.lineTo(hx - (ht ? Math.sin(ht) * 4 : 0), hy + (ht ? Math.cos(ht) * 4 : 4)); ctx.stroke();
     const head = o.head || 'hair';
+    if (ht) { ctx.save(); ctx.translate(hx, hy); ctx.rotate(ht); ctx.translate(-hx, -hy); }
     if (head === 'hijab') {
       ctx.fillStyle = o.scarf || shade(top, 0.25);
       ctx.beginPath(); ctx.arc(hx - 0.5, hy, 10.2, 0, TAU); ctx.fill();
@@ -119,6 +158,7 @@ export function buildKit(rand, ease) {
       }
       ctx.fillStyle = shade(skin, -0.12); ctx.beginPath(); ctx.arc(hx + 8.2, hy + 1.5, 1.6, 0, TAU); ctx.fill();
     }
+    if (ht) ctx.restore();
     arm(A[1], top, skin);
     ctx.restore();
   }
