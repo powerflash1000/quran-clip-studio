@@ -30,6 +30,7 @@ import { OBS } from './obs.js';
 import { THEMES, pick as pickOne } from './themes.js';
 import * as LLM from './llm.js';
 import * as VEL from './velvet.js';
+import * as COL from './collage.js';
 import { DEPTH_MOVES, POPOUTS, D3, prepareDepth, usesDepth, depthMoving, getDepthMap } from './depth3d.js';
 import { lockLetters, stripMarks as stripTashkeel, hasMarks as hasTashkeel } from './tashkeel.js';
 import * as KW from './keywords.js';
@@ -501,7 +502,7 @@ function drawFrame(seg, analyser, t = null, idle = false) {
   const pb = previewBg(t);
   const st = playStyle();
   // 🖼️ Ken Burns بيتحرك في المعاينة وقت التشغيل بنفس توقيت التصدير
-  const clock = player && t != null ? { t, dur: player.duration } : idle && depthMoving(st) ? { t: performance.now() / 1000, dur: 0 } : null; // 🌀 العمق بيتحرك في المعاينة كمان وانت واقف
+  const clock = player && t != null ? { t, dur: player.duration } : idle && (depthMoving(st) || COL.collageMoving(st)) ? { t: performance.now() / 1000, dur: 0 } : null; // 🌀 العمق بيتحرك في المعاينة كمان وانت واقف
   const playing = !!player && t != null;
   PLAYER_CLOCK.t = playing ? t : null; PLAYER_CLOCK.dur = playing ? player.duration : (durCache?.duration || null);
   if (pb.prev) drawBackground(ctx, W, H, st, pb.prev, clock);
@@ -650,7 +651,7 @@ function idleLoop(now) {
   requestAnimationFrame(idleLoop);
   if (player || document.hidden || now - idleLast < 1000 / 15) return;
   const vids = state.style.bgType === 'media' ? state.mediaList.filter(m => m.kind === 'video') : [];
-  const depthAnim = depthMoving(state.style) && bgMedia()?.kind === 'image';
+  const depthAnim = (depthMoving(state.style) && bgMedia()?.kind === 'image') || COL.collageMoving(state.style);
   if (!vids.length && !depthAnim) return;
   const rest = load('pvMotionOff', false) || now - lastActive > 20000;
   if (rest) {
@@ -2897,6 +2898,7 @@ const VEL_TEXT = ['textZone', 'zoneBox', 'textColor', 'subColor', 'accent', 'dim
 function applyVelvet(toggled = false, key = '') {
   const st = state.style;
   document.querySelectorAll('.when-velvet').forEach(e => { e.hidden = !st.velvet; });
+  if (toggled && st.velvet && st.collage) { st.collage = false; $('#collage').checked = false; document.querySelectorAll('.when-collage').forEach(e => { e.hidden = true; }); }
   if (toggled && st.velvet && !st._preVelvet) st._preVelvet = Object.fromEntries(VEL_TEXT.map(k => [k, st[k]]));
   if (!st.velvet) {
     if (toggled && st._preVelvet) { Object.assign(st, st._preVelvet); delete st._preVelvet; for (const k of VEL_TEXT) { const el = $('#' + k); if (el && st[k] != null && typeof st[k] !== 'object') el.value = st[k]; } }
@@ -2913,6 +2915,32 @@ function setVelvet(p) {
   const first = !state.style._preVelvet;
   if (first) state.style._preVelvet = Object.fromEntries(VEL_TEXT.map(k => [k, state.style[k]]));
   applyVelvet(false, 'all');
+}
+// ===== 📰 ستايل الشرح بالكولاج =====
+const COL_DEF = { collage: false, cLayout: 'top', cPaper: 'cream', cFx: 'bw', cMarks: 'both', cInk: 'red', cMotion: 0.5, cBits: true, cSeed: 1 };
+const COL_KEYS = ['cLayout', 'cPaper', 'cFx', 'cMarks', 'cInk', 'cMotion', 'cBits', 'cSeed'];
+function applyCollage(toggled = false) {
+  const st = state.style;
+  document.querySelectorAll('.when-collage').forEach(e => { e.hidden = !st.collage; });
+  if (toggled && st.collage) {
+    if (st.velvet) { st.velvet = false; $('#velvet').checked = false; document.querySelectorAll('.when-velvet').forEach(e => { e.hidden = true; }); }
+    if (!st._preCollage) st._preCollage = Object.fromEntries([...VEL_TEXT, 'wordStyle'].map(k => [k, st[k]]));
+    if (!st.wordStyle) { st.wordStyle = 'marker'; $('#wordStyle').value = 'marker'; }
+  }
+  if (!st.collage) {
+    if (toggled && st._preCollage) { Object.assign(st, st._preCollage); delete st._preCollage; for (const k of [...VEL_TEXT, 'wordStyle']) { const el = $('#' + k); if (el && st[k] != null && typeof st[k] !== 'object') el.value = st[k]; } }
+    persist(); refreshPreview(); return;
+  }
+  const A = ASPECTS[st.aspect] || ASPECTS['9:16'];
+  Object.assign(st, { textZone: 'box', zoneBox: COL.collageZone(A.w, A.h, COL.collageLayout(st, !!bgMedia()?.el)), dim: 0, textInk: '', player: '' }, toggled ? COL.collageInk() : {});
+  for (const k of ['textZone', 'textColor', 'subColor', 'accent', 'dim', 'textInk', 'player']) { const el = $('#' + k); if (el) el.value = st[k]; }
+  persist(); refreshPreview();
+}
+function shuffleCollage() {
+  const p = COL.randomCollage(Date.now() % 100000);
+  Object.assign(state.style, p);
+  for (const k of COL_KEYS) { const el = $('#' + k); if (!el) continue; if (el.type === 'checkbox') el.checked = !!state.style[k]; else el.value = state.style[k]; }
+  if (!state.style.collage) { state.style.collage = true; $('#collage').checked = true; applyCollage(true); } else applyCollage(false);
 }
 // 🎲 شبكة اقتراحات: ١٢ تركيبة مختلفة، دوس على أي واحدة تتطبّق
 let velSeed = 1;
@@ -3531,10 +3559,11 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize', 'handPace', 'player', 'playerY', 'playerLikes', 'plushColor', 'plushRim', 'goldWrite', 'smokePal', 'smokeSize', 'smokeRoam', 'depth3d', 'depthAmt', 'popout', 'popColor', 'popCut', 'velvet', 'vPile', 'vColor', 'vBg', 'vBgColor', 'vShape', 'vDeco', 'vDecoColor', 'vStitch', 'vSize', 'vY'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize', 'handPace', 'player', 'playerY', 'playerLikes', 'plushColor', 'plushRim', 'goldWrite', 'smokePal', 'smokeSize', 'smokeRoam', 'depth3d', 'depthAmt', 'popout', 'popColor', 'popCut', 'velvet', 'vPile', 'vColor', 'vBg', 'vBgColor', 'vShape', 'vDeco', 'vDecoColor', 'vStitch', 'vSize', 'vY', 'collage', 'cLayout', 'cPaper', 'cFx', 'cMarks', 'cInk', 'cMotion', 'cBits'];
 
 function applyStyleToInputs() {
   const st = state.style;
+  for (const [k, v] of Object.entries(COL_DEF)) if (st[k] == null) st[k] = v;
   for (const k of STYLE_INPUTS) {
     const el = $('#' + k);
     if (el.type === 'checkbox') el.checked = !!st[k];
@@ -3549,6 +3578,7 @@ function applyStyleToInputs() {
   document.querySelectorAll('.when-gold').forEach(e => { e.hidden = !st.goldWrite; });
   if (typeof syncDepthUI === 'function') syncDepthUI();
   document.querySelectorAll('.when-velvet').forEach(e => { e.hidden = !st.velvet; });
+  document.querySelectorAll('.when-collage').forEach(e => { e.hidden = !st.collage; });
   syncInk(st.countInk || '');
   updateBgVisibility();
   renderReciters();
@@ -3617,7 +3647,7 @@ function setupStyle() {
   ctInk = inkUI('#ct-ink', '#ct-ink-pick', () => {});
   syncInk(state.style.countInk || '');
   $('#countTheme').innerHTML = $('#ct-theme').innerHTML = Object.entries(WHEEL_THEMES).map(([k, t]) => `<option value="${k}">🎨 ${t.name}</option>`).join('');
-  $('#mask').innerHTML = opts(MASKS); $('#maskBg').innerHTML = opts(MASK_BGS); $('#maskEdge').innerHTML = opts(MASK_EDGES); $('#hook').innerHTML = opts(HOOKS); $('#v-shuffle').onclick = () => setVelvet(VEL.randomVelvet(Date.now() % 100000)); $('#v-grid').onclick = velvetGrid; $('#depth3d').innerHTML = opts(DEPTH_MOVES); $('#popout').innerHTML = opts(POPOUTS); $('#vPile').innerHTML = opts(VEL.V_PILES); $('#vShape').innerHTML = opts(VEL.V_SHAPES); $('#vDeco').innerHTML = opts(VEL.V_DECOS); $('#vStitch').innerHTML = opts(VEL.V_STITCH); $('#vBg').innerHTML = opts(VEL.V_BGS); for (const id of ['vColor', 'vBgColor', 'vDecoColor']) $('#' + id).innerHTML = opts(VEL.V_COLOR_NAMES);
+  $('#mask').innerHTML = opts(MASKS); $('#maskBg').innerHTML = opts(MASK_BGS); $('#maskEdge').innerHTML = opts(MASK_EDGES); $('#hook').innerHTML = opts(HOOKS); $('#v-shuffle').onclick = () => setVelvet(VEL.randomVelvet(Date.now() % 100000)); $('#v-grid').onclick = velvetGrid; $('#cLayout').innerHTML = opts(COL.C_LAYOUTS); $('#cPaper').innerHTML = opts(COL.C_PAPERS); $('#cFx').innerHTML = opts(COL.C_PHOTO_FX); $('#cMarks').innerHTML = opts(COL.C_MARKS); $('#cInk').innerHTML = opts(COL.C_INKS); $('#c-shuffle').onclick = shuffleCollage; $('#depth3d').innerHTML = opts(DEPTH_MOVES); $('#popout').innerHTML = opts(POPOUTS); $('#vPile').innerHTML = opts(VEL.V_PILES); $('#vShape').innerHTML = opts(VEL.V_SHAPES); $('#vDeco').innerHTML = opts(VEL.V_DECOS); $('#vStitch').innerHTML = opts(VEL.V_STITCH); $('#vBg').innerHTML = opts(VEL.V_BGS); for (const id of ['vColor', 'vBgColor', 'vDecoColor']) $('#' + id).innerHTML = opts(VEL.V_COLOR_NAMES);
   $('#frame').innerHTML = opts(FRAMES); $('#kenBurns').innerHTML = opts(KEN_BURNS); $('#pattern').innerHTML = opts(PATTERNS);
   $('#subCardWhen').innerHTML = opts(BR.SUB_WHEN);
   for (const [id, o] of [['handlePos', BR.POSITIONS], ['logoPos', BR.POSITIONS], ['look', BR.LOOKS], ['light', BR.LIGHTS], ['cardTrans', BR.CARD_TRANS], ['bumper', BR.BUMPERS], ['subCard', BR.SUB_CARD], ['subCardPos', BR.SUB_POS]]) $('#' + id).innerHTML = opts(o);
@@ -3634,6 +3664,7 @@ function setupStyle() {
       if (k === 'goldWrite') document.querySelectorAll('.when-gold').forEach(e => { e.hidden = !v; });
       if (['depth3d', 'popout'].includes(k)) { syncDepthUI(); if (v) kickDepth(); }
       if (k === 'velvet' || VEL_KEYS.includes(k) || (k === 'aspect' && state.style.velvet)) applyVelvet(k === 'velvet', k);
+      if (k === 'collage' || (['cLayout', 'aspect', 'bgType'].includes(k) && state.style.collage)) applyCollage(k === 'collage');
       if (k === 'player') { document.querySelectorAll('.when-player').forEach(e => { e.hidden = !v; }); if (v) scheduleDuration(); }
       if (k === 'textZone' && v === 'auto' && !state.style.textInk) { state.style.textInk = 'auto'; $('#textInk').value = 'auto'; }
       if (k === 'bgSwitch') { $('#bgEvery-wrap').hidden = v === 'ayah'; $('#bgEvery-lbl').textContent = v === 'custom' ? 'المدة الافتراضية (ث)' : 'كل (ث)'; }
@@ -3893,6 +3924,7 @@ function setMedia(file, append = false, secs = null) {
 
 let bgDragging = false; // وقت السحب ماينفعش القايمة تترسم من جديد (حساب المدة بيرسمها لوحده)
 function renderBgList() {
+  if (state.style.collage) queueMicrotask(() => applyCollage(false)); // 📰 الصورة اتغيّرت/اتشالت: مكان ورقة الكلام بيتظبط
   if (bgDragging) return;
   const list = state.mediaList;
   const ol = $('#bg-list');

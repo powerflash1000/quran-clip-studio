@@ -8,6 +8,7 @@ import { drawPaper, drawPen, drawInkwell, PAPERS } from './hand.js';
 import { frameGeom, artRect, kbAt, kbAmount, drawWall, drawFrameBorder, drawPattern } from './frame.js';
 import { usesDepth, drawDepth } from './depth3d.js';
 import { velvetOn, drawVelvet, velvetCardLum } from './velvet.js';
+import { collageOn, drawCollage, collageCardLum } from './collage.js';
 
 // رسم الشرائح (النص فوق الخلفية) على Canvas.
 // نفس الدوال بتتستخدم في المعاينة وفي تصدير الفيديو والصور.
@@ -70,6 +71,8 @@ export const WORD_STYLES = {
   neonBox: '💡 برواز نيون',
   underline: '➖ خط ملوّن تحت الكلمة',
   chips: '🏷️ كل كلمة في كارت أبيض — والحالية صفرا',
+  marker: '🖍️ هايلايتر أصفر (ستايل الشرح)',
+  circle: '⭕ دايرة بالقلم حوالين الكلمة',
 };
 const WS_SPEC = {
   redYellow: { bg: '#E5262B', ink: '#FFE14D' },
@@ -95,6 +98,28 @@ function drawWordStyled(ctx, word, x, y, w, size, style, cur) {
     ctx.beginPath(); ctx.roundRect(x - w, y + size * 0.5, w, Math.max(4, size * 0.11), size * 0.06); ctx.fill();
     ctx.restore();
     return false; // الكلمة نفسها بترتسم عادي فوق الخط (بلون التمييز)
+  }
+  if (key === 'marker' || key === 'circle') {
+    // ✍️ زي القلم على الورق: هايلايتر مايل سنة بحواف مش مستقيمة، أو دايرة حمرا مرسومة باليد
+    ctx.shadowColor = 'transparent';
+    const jit = (i) => { const v = Math.sin((word.length + i) * 91.7 + w) * 43758.5; return (v - Math.floor(v) - 0.5) * size * 0.08; };
+    if (key === 'marker') {
+      ctx.globalAlpha = 0.85; ctx.fillStyle = '#ffe14d';
+      const t0 = y - size * 0.42, t1 = y + size * 0.5, l = x - w - size * 0.12, r = x + size * 0.12;
+      ctx.beginPath(); ctx.moveTo(l + jit(1), t0 + jit(2) + size * 0.06); ctx.lineTo(r + jit(3), t0 + jit(4)); ctx.lineTo(r + jit(5) + size * 0.05, t1 + jit(6)); ctx.lineTo(l + jit(7), t1 + jit(8) + size * 0.04); ctx.closePath(); ctx.fill();
+      ctx.restore(); PAINT = null; ctx.fillStyle = '#16140f'; fillRtl(ctx, word, x, y);
+      PAINT = sv.P; ctx.fillStyle = sv.fs; ctx.shadowColor = sv.sc; ctx.shadowBlur = sv.sb; ctx.shadowOffsetY = sv.sy; ctx.strokeStyle = sv.ss; ctx.lineWidth = sv.lw;
+      return true;
+    }
+    ctx.strokeStyle = '#e0352b'; ctx.lineWidth = Math.max(3, size * 0.07); ctx.lineCap = 'round';
+    const cx = x - w / 2, rx = w / 2 + size * 0.28, ry = size * 0.72;
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.beginPath();
+      for (let i = 0; i <= 36; i++) { const a = -0.5 + i / 36 * (Math.PI * 2 + 0.45); const px = cx + Math.cos(a) * rx * (1 + pass * 0.04) + jit(i + pass * 40) * 0.5, py = y + Math.sin(a) * ry * (1 - pass * 0.06) + jit(i * 2 + pass) * 0.5; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+      ctx.stroke();
+    }
+    ctx.restore();
+    return false; // الكلمة نفسها بترتسم عادي جوه الدايرة
   }
   if (key === 'neonBox') {
     ctx.shadowColor = style.accent; ctx.shadowBlur = size * 0.45; ctx.shadowOffsetY = 0;
@@ -182,6 +207,12 @@ function drawBackgroundBase(ctx, W, H, style, media, clock = null) {
   if (velvetOn(style) && typeof document !== 'undefined') {
     if (style.vBg === 'photo') drawBackgroundBase(ctx, W, H, { ...style, velvet: false }, media, clock);
     drawVelvet(ctx, W, H, style);
+    return;
+  }
+  // 📰 كولاج الشرح: ورق + صورتك مقصوصة + قصاصات + ورقة الكلام + دواير وأسهم
+  if (collageOn(style) && typeof document !== 'undefined') {
+    ZONE_SRC.el = null;
+    drawCollage(ctx, W, H, style, media?.el || null, clock);
     return;
   }
   // 🌀 3D خادع (عمق + خارج الإطار): على خلفية صورة بس، ولو العمق لسه بيتحسب بنرسم العادي
@@ -1159,7 +1190,8 @@ export function drawOverlay(ctx, W, H, seg, style) {
   // 🛟 أمان الألوان: لو لون الكلام قريب أوي من لون الخلفية (كلام غامق على فيديو ليل مثلًا) بنقلبه أبيض/غامق لوحده
   if (!ink && !style.hideText && !sheet) {
     let bl = null;
-    if (velvetOn(style)) bl = velvetCardLum(style); // 🧸 الكلام جوه كارت القطيفة: المهم لون الكارت مش الخلفية
+    if (velvetOn(style)) bl = velvetCardLum(style);
+    else if (collageOn(style)) bl = collageCardLum(style); // 📰 الكلام على ورقة الكولاج // 🧸 الكلام جوه كارت القطيفة: المهم لون الكارت مش الخلفية
     else if (style.bgType === 'motion') bl = 0.18; // مشاهد الموشن بتسيب مكان الكلام غامق
     else if (style.bgType === 'paper') bl = style.paper === 'kraft' ? 0.6 : 0.88;
     else if (ZONE_SRC.el && style.bgType !== 'color' && style.bgType !== 'gradient') bl = textBgLum(ZONE_SRC.el);
