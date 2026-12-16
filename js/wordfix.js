@@ -356,6 +356,22 @@ export function splice(orig, snip, a, b, gainMul = 1, tail = 0) {
   return out;
 }
 
+// ✂️ بيشيل [a,b] من الصوت: اللي قبلها بيخفت واللي بعدها بيعلى (من غير تكّة) — ولو لآخر الصوت: خفوت هادي وخلاص
+export function cutOut(orig, a, b) {
+  const sr = orig.sampleRate, A = Math.max(0, Math.round(a * sr)), Bz = Math.min(orig.length, Math.round(b * sr));
+  const toEnd = Bz >= orig.length - Math.round(0.02 * sr), F = Math.round((toEnd ? 0.06 : FADE) * sr);
+  const len = Math.max(1, A + (toEnd ? 0 : orig.length - Bz));
+  const out = new AudioBuffer({ length: len, numberOfChannels: orig.numberOfChannels, sampleRate: sr });
+  for (let c = 0; c < orig.numberOfChannels; c++) {
+    const o = orig.getChannelData(c), d = out.getChannelData(c);
+    d.set(o.subarray(0, A), 0);
+    if (!toEnd) d.set(o.subarray(Bz), A);
+    for (let i = 0; i < F && A - 1 - i >= 0; i++) d[A - 1 - i] *= i / F;
+    if (!toEnd) for (let i = 0; i < F && A + i < len; i++) d[A + i] *= i / F;
+  }
+  return out;
+}
+
 // ===== الواجهة =====
 let css = false;
 function injectCss() {
@@ -368,6 +384,7 @@ function injectCss() {
   .wf-w:hover{border-color:var(--line,#bbb)}
   .wf-w.sel{background:var(--accent,#1f6f5c);color:#fff}
   .wf-w.done{box-shadow:inset 0 -3px 0 #d98b00}
+  .wf-w.cut{text-decoration:line-through;opacity:.45}
   .wf-cv{display:block;width:100%;height:110px;direction:ltr;border-radius:8px;margin-top:.6rem;cursor:ew-resize;touch-action:none}
   .wf-row{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin-top:.55rem}
   .wf-row input[type=text]{flex:1;min-width:200px;font-size:1.1rem}
@@ -422,6 +439,8 @@ export function openWordFix(opts) {
       <button class="btn primary" data-x="playNew" type="button" disabled>▶ اسمع بعد التعديل</button>
       <button class="btn" data-x="playNewSel" type="button" disabled>▶ الكلمة بعد التعديل لوحدها</button>
       <button class="btn primary" data-x="accept" type="button" disabled>✅ اعتمد التصليح ده</button>
+      <button class="btn" data-x="del" type="button" disabled title="بيشيل الكلمة/الكلمات المعلّمة من الصوت خالص (لو آخر الكلام: بيقفل بخفوت هادي). النص المكتوب على الكارت مابيتغيّرش">✂️ احذف الحتة دي</button>
+      <button class="btn" data-x="undoDel" type="button" hidden>↩️ رجّع اللي اتحذف</button>
       ${providers.some(p => p.convert) ? '<button class="btn" data-x="convTake" type="button" disabled title="مثلًا: ولّدت الكلمة بـ Gemini علشان التشكيل الصح ← دي بتحوّلها لصوتك في ElevenLabs بنفس النطق">🔄 حوّل النسخة دي لصوتي (ElevenLabs)</button>' : ''}
     </div>
     <p class="wf-hint" data-x="status"></p>
@@ -438,11 +457,11 @@ export function openWordFix(opts) {
   q('prov').onchange = provNote; provNote();
 
   const renderWords = () => {
-    q('words').innerHTML = words.map((w, i) => `<span class="wf-w${i >= selA && i <= selB ? ' sel' : ''}${w.fixed ? ' done' : ''}" data-i="${i}">${w.text}</span>`).join('');
+    q('words').innerHTML = words.map((w, i) => `<span class="wf-w${i >= selA && i <= selB ? ' sel' : ''}${w.fixed ? ' done' : ''}${w.cut ? ' cut' : ''}" data-i="${i}">${w.text}</span>`).join('');
   };
   q('words').onclick = e => {
     const i = Number(e.target.dataset?.i);
-    if (!Number.isFinite(i)) return;
+    if (!Number.isFinite(i) || words[i]?.cut) return;
     if (e.shiftKey && selA >= 0) { selA = Math.min(selA, i); selB = Math.max(selB, i); } else { selA = selB = i; }
     A = words[selA].start; B = words[selB].end;
     // 🎯 الحدود على أهدى نقطة قريبة (السكتة بين الكلمتين) عشان مايفضلش حتة من الكلمة القديمة جنب الجديدة
@@ -479,7 +498,7 @@ export function openWordFix(opts) {
   const ui = () => {
     q('ta').textContent = fmt(A); q('tb').textContent = fmt(B);
     const on = selA >= 0;
-    for (const k of ['playCtx', 'playSel', 'gen']) q(k).disabled = !on;
+    for (const k of ['playCtx', 'playSel', 'gen', 'del']) q(k).disabled = !on;
     q('playNew').disabled = q('playNewSel').disabled = q('accept').disabled = take < 0;
     if (q('convTake')) q('convTake').disabled = take < 0;
     q('save').disabled = !changed;
@@ -692,8 +711,34 @@ export function openWordFix(opts) {
     const n = selB - selA + 1;
     for (let i = selA; i <= selB; i++) { words[i].start = A + (i - selA) * len / n; words[i].end = A + (i - selA + 1) * len / n; words[i].fixed = true; }
     B = A + len; takes = []; take = -1;
+    undoDel = null; q('undoDel').hidden = true;
     renderWords(); renderTakes(); ui();
     status(`✅ اتصلّحت. تقدر تصلّح كلمة تانية، وفي الآخر دوس «💾 احفظ الصوت المصلّح في الكارت». (اتصلّح ${changed})`);
+  };
+  // ✂️ حذف الحتة المعلّمة (والكلمات بتفضل في القايمة متشطّبة بطول صفر — علشان عددها يفضل زي نص الكارت)
+  let undoDel = null;
+  q('del').onclick = () => {
+    if (selA < 0) return;
+    const last = words.slice(selB + 1).every(w => w.cut), a = A, b = last ? work.duration : B;
+    undoDel = { work, words: words.map(w => ({ ...w })), changed };
+    work = cutOut(work, a, b); changed++;
+    const delta = b - a;
+    words.forEach((w, i) => {
+      if (i >= selA && i <= selB) { w.start = w.end = a; w.cut = true; }
+      else if (i > selB) { w.start = Math.max(a, w.start - delta); w.end = Math.max(a, w.end - delta); }
+    });
+    const n = selB - selA + 1;
+    selA = selB = -1; takes = []; take = -1; A = B = 0;
+    q('undoDel').hidden = false;
+    renderWords(); renderTakes(); ui();
+    if (!last) play(Math.max(0, a - 1.5), Math.min(work.duration, a + 1.5), work); else play(Math.max(0, a - 2), work.duration, work);
+    status(`✂️ اتحذف${n > 1 ? `ت ${n} كلمات` : 'ت الكلمة'} من الصوت. لو مكتوبين على الكارت شيلهم من النص كمان. وفي الآخر «💾 احفظ».`);
+  };
+  q('undoDel').onclick = () => {
+    if (!undoDel) return;
+    work = undoDel.work; words = undoDel.words; changed = undoDel.changed; undoDel = null;
+    q('undoDel').hidden = true; selA = selB = -1; takes = []; take = -1;
+    renderWords(); renderTakes(); ui(); status('↩️ رجع زي ما كان.');
   };
   const close = () => { stop(); dlg.close(); dlg.remove(); };
   q('close').onclick = q('close2').onclick = () => { if (!changed || confirm('فيه تصليحات مش محفوظة — تقفل من غير حفظ؟')) close(); };
