@@ -8,7 +8,6 @@ import { drawPaper, drawPen, drawInkwell, PAPERS } from './hand.js';
 import { frameGeom, artRect, kbAt, kbAmount, drawWall, drawFrameBorder, drawPattern } from './frame.js';
 import { usesDepth, drawDepth } from './depth3d.js';
 import { velvetOn, drawVelvet, velvetCardLum } from './velvet.js';
-import { collageOn, drawCollage, collageCardLum } from './collage.js';
 
 // رسم الشرائح (النص فوق الخلفية) على Canvas.
 // نفس الدوال بتتستخدم في المعاينة وفي تصدير الفيديو والصور.
@@ -207,12 +206,6 @@ function drawBackgroundBase(ctx, W, H, style, media, clock = null) {
   if (velvetOn(style) && typeof document !== 'undefined') {
     if (style.vBg === 'photo') drawBackgroundBase(ctx, W, H, { ...style, velvet: false }, media, clock);
     drawVelvet(ctx, W, H, style);
-    return;
-  }
-  // 📰 كولاج الشرح: ورق + صورتك مقصوصة + قصاصات + ورقة الكلام + دواير وأسهم
-  if (collageOn(style) && typeof document !== 'undefined') {
-    ZONE_SRC.el = null;
-    drawCollage(ctx, W, H, style, media?.el || null, clock);
     return;
   }
   // 🌀 3D خادع (عمق + خارج الإطار): على خلفية صورة بس، ولو العمق لسه بيتحسب بنرسم العادي
@@ -1190,8 +1183,7 @@ export function drawOverlay(ctx, W, H, seg, style) {
   // 🛟 أمان الألوان: لو لون الكلام قريب أوي من لون الخلفية (كلام غامق على فيديو ليل مثلًا) بنقلبه أبيض/غامق لوحده
   if (!ink && !style.hideText && !sheet) {
     let bl = null;
-    if (velvetOn(style)) bl = velvetCardLum(style);
-    else if (collageOn(style)) bl = collageCardLum(style); // 📰 الكلام على ورقة الكولاج // 🧸 الكلام جوه كارت القطيفة: المهم لون الكارت مش الخلفية
+    if (velvetOn(style)) bl = velvetCardLum(style); // 🧸 الكلام جوه كارت القطيفة: المهم لون الكارت مش الخلفية
     else if (style.bgType === 'motion') bl = 0.18; // مشاهد الموشن بتسيب مكان الكلام غامق
     else if (style.bgType === 'paper') bl = style.paper === 'kraft' ? 0.6 : 0.88;
     else if (ZONE_SRC.el && style.bgType !== 'color' && style.bgType !== 'gradient') bl = textBgLum(ZONE_SRC.el);
