@@ -56,7 +56,7 @@ export function buildKit(rand, ease) {
     const legs = o.robe ? top : (o.pants || '#2f3542');
     const seated = pose === 'sit' || pose === 'read';
     const ph = (t * num(o.speed, 1) * (pose === 'run' ? 2.6 : 1.7) + num(o.phase, 0)) * TAU;
-    groundShadow(ctx, x, y, h * (seated || pose === 'sujud' || pose === 'kneel' ? 0.24 : 0.17) * (o.lift ? Math.max(0.4, 1 - num(o.lift, 0) / (h * 2)) : 1));
+    if (o.shadow !== false) groundShadow(ctx, x, y, h * (seated || pose === 'sujud' || pose === 'kneel' ? 0.24 : 0.17) * (o.lift ? Math.max(0.4, 1 - num(o.lift, 0) / (h * 2)) : 1));
     ctx.save(); ctx.translate(x, y - num(o.lift, 0)); ctx.scale(f * k, k);
     let hipY = seated ? -26 : -50, lean = 0;
     if (pose === 'walk') hipY -= Math.abs(Math.sin(ph)) * 1.6;
@@ -490,8 +490,113 @@ export function buildKit(rand, ease) {
     return cl(Math.min(info.segP / e, (1 - info.segP) / e));
   }
 
+  // ===== 📰 ورق مقصوص (ستايل الشرح / stop-motion) =====
+  // ملمس الورق: بلاطة حبيبات بتتعمل مرة واحدة وتتكرر (Pattern)
+  let grainTile = null;
+  function paperBg(ctx, W, H, o) {
+    o = o || {};
+    ctx.fillStyle = o.color || '#efe6d4'; ctx.fillRect(0, 0, W, H);
+    if (!grainTile && typeof OffscreenCanvas !== 'undefined') {
+      grainTile = new OffscreenCanvas(256, 256); const g = grainTile.getContext('2d');
+      for (let i = 0; i < 2600; i++) { g.fillStyle = rand(i) > 0.5 ? 'rgba(60,45,20,' + (0.05 + rand(i + 9e3) * 0.08) + ')' : 'rgba(255,255,255,' + (0.06 + rand(i + 7e3) * 0.08) + ')'; const r = 0.6 + rand(i + 3e3) * 1.4; g.fillRect(rand(i + 1e3) * 256, rand(i + 2e3) * 256, r, r); }
+      g.strokeStyle = 'rgba(80,60,30,0.07)'; g.lineWidth = 0.8;
+      for (let i = 0; i < 90; i++) { const x = rand(i + 4e3) * 256, y = rand(i + 5e3) * 256, a = rand(i + 6e3) * TAU, L = 6 + rand(i + 8e3) * 16; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); g.stroke(); }
+    }
+    if (grainTile) { ctx.save(); ctx.globalAlpha *= num(o.grain, 1); ctx.fillStyle = ctx.createPattern(grainTile, 'repeat'); ctx.fillRect(0, 0, W, H); ctx.restore(); }
+    if (o.vignette !== false) vignette(ctx, W, H, num(o.vignette, 0.25));
+  }
+  // ⏱️ حركة متقطّعة زي الـ stop-motion: الوقت بيتحرك ١٢ مرة في الثانية بس
+  const boil = (t, fps) => Math.floor(t * num(fps, 12)) / num(fps, 12);
+  // رعشة ثابتة لكل عنصر في كل «فريم ورق» (بكسل)
+  const jitter = (i, t, amp, fps) => (rand(i * 977 + Math.floor(t * num(fps, 12))) - 0.5) * 2 * num(amp, 2);
+  // ✂️ أي رسمة ← قصاصة ورق: حافة بيضا حواليها + ضل ناعم. box = {x,y,w,h} المكان اللي الرسمة جواه، draw(ctx) بترسم بإحداثيات الشاشة العادية
+  let cutA = null, cutB = null;
+  function cutout(ctx, box, draw, o) {
+    o = o || {};
+    const border = num(o.border, Math.max(3, box.h * 0.025)), pad = Math.ceil(border * 2 + 4);
+    const w = Math.ceil(box.w + pad * 2), h = Math.ceil(box.h + pad * 2);
+    if (typeof OffscreenCanvas === 'undefined' || w < 2 || h < 2 || w * h > 4e6) { draw(ctx); return; }
+    if (!cutA || cutA.width < w || cutA.height < h) { cutA = new OffscreenCanvas(Math.max(w, cutA ? cutA.width : 0), Math.max(h, cutA ? cutA.height : 0)); cutB = new OffscreenCanvas(cutA.width, cutA.height); }
+    const a = cutA.getContext('2d'), b2 = cutB.getContext('2d');
+    a.setTransform(1, 0, 0, 1, 0, 0); a.clearRect(0, 0, w, h); a.translate(pad - box.x, pad - box.y); draw(a); a.setTransform(1, 0, 0, 1, 0, 0);
+    // الحافة: نفس الشكل أبيض ومزقوق في ٨ اتجاهات
+    b2.setTransform(1, 0, 0, 1, 0, 0); b2.clearRect(0, 0, w, h);
+    for (let k = 0; k < 8; k++) { const an = k / 8 * TAU; b2.drawImage(cutA, 0, 0, w, h, Math.cos(an) * border, Math.sin(an) * border, w, h); }
+    b2.drawImage(cutA, 0, 0, w, h, 0, 0, w, h);
+    b2.globalCompositeOperation = 'source-in'; b2.fillStyle = o.edge || '#fbf8f1'; b2.fillRect(0, 0, w, h); b2.globalCompositeOperation = 'source-over';
+    const dx = box.x - pad, dy = box.y - pad;
+    ctx.save();
+    if (o.shadow !== false) { ctx.shadowColor = o.shadowColor || 'rgba(0,0,0,0.32)'; ctx.shadowBlur = num(o.shadow, Math.max(6, box.h * 0.04)); ctx.shadowOffsetY = Math.max(2, box.h * 0.015); ctx.shadowOffsetX = Math.max(1, box.h * 0.006); }
+    ctx.drawImage(cutB, 0, 0, w, h, dx, dy, w, h);
+    ctx.restore();
+    ctx.drawImage(cutA, 0, 0, w, h, dx, dy, w, h);
+  }
+  // 🧍 شخص ورق: kit.person جوه قصاصة، بحركة stop-motion
+  function paperPerson(ctx, x, y, h, t, o) {
+    o = o || {};
+    const tt = boil(t, o.fps);
+    cutout(ctx, { x: x - h * 0.55, y: y - h * 1.12, w: h * 1.1, h: h * 1.16 }, c => person(c, x, y, h, tt, Object.assign({}, o, { shadow: false })), o);
+  }
+  // 📄 ورقة متقطّعة الأطراف (مكان كلام أو قصاصة)، rot بالراديان
+  function torn(ctx, x, y, w, h, o) {
+    o = o || {};
+    const amp = num(o.amp, Math.max(2, Math.min(w, h) * 0.02)), seed = num(o.seed, 1), edges = o.edges || 'tblr', step = Math.max(5, amp * 1.6);
+    const pts = [];
+    const side = (x0, y0, x1, y1, on, k) => { const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(L / step)), nx = -(y1 - y0) / L, ny = (x1 - x0) / L; for (let i = 0; i < n; i++) { const d = on ? (rand(seed * 131 + k * 1009 + i) - 0.5) * 2 * amp : 0; pts.push([x0 + (x1 - x0) * i / n + nx * d, y0 + (y1 - y0) * i / n + ny * d]); } };
+    side(0, 0, w, 0, edges.includes('t'), 1); side(w, 0, w, h, edges.includes('r'), 2); side(w, h, 0, h, edges.includes('b'), 3); side(0, h, 0, 0, edges.includes('l'), 4);
+    ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.rotate(num(o.rot, 0)); ctx.translate(-w / 2, -h / 2);
+    ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath();
+    if (o.shadow !== false) { ctx.shadowColor = 'rgba(0,0,0,0.28)'; ctx.shadowBlur = num(o.shadow, 14); ctx.shadowOffsetY = 5; }
+    ctx.fillStyle = o.color || '#f7f3ea'; ctx.fill();
+    ctx.shadowColor = 'transparent';
+    if (o.lines) { ctx.clip(); ctx.fillStyle = o.lineColor || 'rgba(60,58,52,0.35)'; for (let ly = h * 0.12, i = 0; ly < h * 0.92; ly += Math.max(8, h * 0.05), i++) { const lw = (i % 6 === 5 ? 0.45 : 0.82 + rand(seed * 7 + i) * 0.12) * w * 0.84; ctx.fillRect(w * 0.08 + (w * 0.84 - lw), ly, lw, Math.max(2, h * 0.012)); } }
+    ctx.restore();
+  }
+  // 🩹 شريط لزق
+  function tape(ctx, x, y, w, o) {
+    o = o || {};
+    const h = num(o.h, Math.max(10, w * 0.22));
+    torn(ctx, x - w / 2, y - h / 2, w, h, { rot: num(o.rot, 0), color: o.color || 'rgba(236,226,196,0.8)', edges: 'lr', amp: h * 0.1, shadow: false, seed: num(o.seed, 3) });
+  }
+  // 🔴 نقط طباعة (هافتون) جوه مستطيل: كثافة من 0 لـ 1 (رقم أو function(x,y) بنسب 0..1)
+  function halftone(ctx, x, y, w, h, o) {
+    o = o || {};
+    const cell = num(o.cell, 10), dens = o.density == null ? 0.5 : o.density;
+    ctx.save(); ctx.fillStyle = o.color || '#1e1d22';
+    let n = 0;
+    for (let yy = 0; yy < h && n < 5000; yy += cell) for (let xx = (yy / cell) % 2 ? cell / 2 : 0; xx < w && n < 5000; xx += cell, n++) {
+      const d = typeof dens === 'function' ? dens(xx / w, yy / h) : dens, r = cell * 0.62 * Math.sqrt(cl(d));
+      if (r > 0.3) { ctx.beginPath(); ctx.arc(x + xx, y + yy, r, 0, TAU); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+  // ✍️ دايرة أو سهم بالقلم (بيترعشوا مع boil)
+  function scribble(ctx, kind, x, y, w, h, t, o) {
+    o = o || {};
+    const sd = Math.floor(t * num(o.fps, 8)) * 31 + num(o.seed, 1), j = i => (rand(sd + i) - 0.5) * num(o.wobble, Math.max(3, h * 0.04));
+    ctx.save(); ctx.strokeStyle = o.color || '#e0352b'; ctx.lineWidth = num(o.width, Math.max(4, h * 0.05)); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const p = cl(num(o.p, 1));
+    ctx.beginPath();
+    if (kind === 'arrow') {
+      const n = 18, m = Math.max(2, Math.round(n * p));
+      for (let i = 0; i <= m; i++) { const k = i / n; ctx[i ? 'lineTo' : 'moveTo'](x + w * k + j(i), y + h * k - Math.sin(k * Math.PI) * h * 0.35 + j(i + 50)); }
+      ctx.stroke();
+      if (p >= 1) { const ex = x + w, ey = y + h, an = Math.atan2(h * 1.3, w), hl = Math.max(14, Math.hypot(w, h) * 0.12); ctx.beginPath(); ctx.moveTo(ex - Math.cos(an - 0.5) * hl, ey - Math.sin(an - 0.5) * hl); ctx.lineTo(ex, ey); ctx.lineTo(ex - Math.cos(an + 0.5) * hl, ey - Math.sin(an + 0.5) * hl); ctx.stroke(); }
+    } else if (kind === 'underline') {
+      const m = Math.max(2, Math.round(14 * p));
+      for (let i = 0; i <= m; i++) ctx[i ? 'lineTo' : 'moveTo'](x + w * i / 14 + j(i), y + Math.sin(i) * h * 0.1 + j(i + 9));
+      ctx.stroke();
+    } else {
+      const n = 44, m = Math.max(2, Math.round(n * p));
+      for (let i = 0; i <= m; i++) { const a = -0.5 + i / n * (TAU + 0.5); ctx[i ? 'lineTo' : 'moveTo'](x + w / 2 + Math.cos(a) * w / 2 + j(i), y + h / 2 + Math.sin(a) * h / 2 + j(i + 70)); }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   return {
     TAU, lerp, clamp: cl, shade, rgba, roundRect, fmt,
+    paperBg, boil, jitter, cutout, paperPerson, torn, tape, halftone, scribble,
     person, cat, camel, bird, flock,
     sky, sun, moon, stars, clouds, hills, ground, city, mosque, palm, tree,
     rain, particles, glow, vignette, textPanel,

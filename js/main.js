@@ -8249,7 +8249,7 @@ async function makeMotion({ change = '' } = {}) {
   const kinds = new Set(state.blocks.map(b => (b.type === 'quran' ? 'آيات قرآن' : b.type === 'hadith' ? 'حديث' : 'دعاء/ذكر')));
   const text = contentSummary();
   if (!String(text || '').trim()) { st.textContent = '✍️ ضيف محتوى الأول (آية أو دعاء أو حديث) عشان المشهد يتصمم على معناه'; return; }
-  const args = { text, kind: [...kinds].join(' + '), style, idea: $('#mo-idea').value.trim(), prev: prev?.code || null, change };
+  const args = { text, kind: [...kinds].join(' + '), style, idea: $('#mo-idea').value.trim(), prev: prev?.code || null, change, look: $('#mo-look')?.value || '' };
   const run = ++motionRun;
   motionBusy = true; fillMotionUi();
   const cfg = LLM.config();
@@ -8297,6 +8297,7 @@ async function setupMotion() {
   MO.setOnReady(() => { if (player || pend) return; pend = true; requestAnimationFrame(() => { pend = false; refreshPreview(); }); });
   motions = (await kvGet('motions')) || [];
   designStyles = (await kvGet('designStyles')) || [];
+  { const lk = $('#mo-look'); lk.innerHTML = Object.entries(LLM.MOTION_LOOKS).map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); try { lk.value = localStorage.getItem('qcs:moLook') || ''; } catch {} lk.onchange = () => { try { localStorage.setItem('qcs:moLook', lk.value); } catch {} }; }
   $('#mo-gen').onclick = () => makeMotion();
   $('#mo-again').onclick = () => makeMotion();
   $('#mo-edit').onclick = () => { const ch = $('#mo-change').value.trim(); if (!ch) { $('#mo-status').textContent = 'اكتب التعديل اللي عايزه الأول'; return; } makeMotion({ change: ch }); };
