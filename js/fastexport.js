@@ -6,7 +6,6 @@ import { PLAYER_CLOCK } from './player.js';
 import { drawLight, drawLightLoop, TRANS_SECS, subCardAge, drawSubCard } from './brand.js';
 import { kbAmount } from './frame.js';
 import { usesDepth, depthMoving, prepareDepth } from './depth3d.js';
-import { collageMoving } from './collage.js';
 import { ZONE_SRC, prepareVideoZone } from './zone.js';
 import { overlayFrames, FPS } from './exporter.js';
 import { SAMPLE_RATE } from './audio.js';
@@ -110,7 +109,7 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
   const totalFrames = Math.ceil(timeline.duration * FPS);
   const D = totalFrames / FPS;
   const motion = style.bgType === 'motion' && !!MOTION_LAYER.prepare;
-  const moving = kbAmount(style) > 0 || motion || depthMoving(style) || collageMoving(style);
+  const moving = kbAmount(style) > 0 || motion || depthMoving(style);
   // 🌀 3D: لازم خريطة العمق تكون جاهزة قبل أول فريم (وإلا الفيديو يطلع من غير 3D)
   if (usesDepth(style) && !motion) {
     const imgs = (project.mediaList?.length ? project.mediaList : media ? [media] : []).filter(m => m.kind === 'image' && m.el);
