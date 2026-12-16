@@ -2386,18 +2386,26 @@ function wireAudioControls(li, b, sync) {
     else if (kind === 'ai') act('ai').onclick({ detail: 'force' });
   };
   // ✏️ صلّح كلمة: تولّد الكلمة الغلط بس وتتركّب مكانها (بدل ما تولّد الكلام كله تاني)
-  act('wordFix').onclick = () => {
+  act('wordFix').onclick = async () => {
     const au = hadithAudio.get(b.id);
     if (!au?.buffer) return;
     const kind = au.kind;
-    const elVoice = f('elVoice').value || getSettings().elevenVoiceId;
+    // 🎛️ نفس الصوت والإعدادات اللي اتولّد بيها الكلام الأصلي (مش اللي في الكارت دلوقتي — يمكن اتغيّرت بعد التوليد)
+    const clip = b.audioId ? await AL.getClip(b.audioId) : null;
+    const origKey = clip?.perfKey || (clip?.kind === 'ai' && String(clip.voice || '').includes('|') ? clip.voice : '');
+    const [kVoice, kEmo, kStab, kSpeed, kStyle] = origKey ? origKey.split('|') : [];
+    const origPerf = origKey ? { emotion: kEmo || '', stability: kStab === '' || kStab == null ? undefined : Number(kStab), speed: Number(kSpeed) || 1, style: Number(kStyle) || 0 } : null;
+    const fixPerf = () => origPerf || perfOf();
+    const elVoice = kVoice || f('elVoice').value || getSettings().elevenVoiceId;
+    const nowKey = `${elVoice}|${b.emo || ''}|${b.perfStab ?? ''}|${b.perfSpeed ?? 1}|${b.perfStyle ?? 0}`;
+    const perfTxt = p => `${p.emotion ? emotion(p.emotion).name + ' • ' : ''}الثبات ${p.stability ?? 'تلقائي'} • السرعة ${(+p.speed || 1).toFixed(2)}× • التعبير ${Math.round((p.style || 0) * 100)}%`;
     const gVoice = b.gVoice || getSettings().gttsVoice || 'Charon';
     const providers = [];
     if (EL.hasKey() && elVoice) providers.push({
       id: 'ai', name: `ElevenLabs — ${elVoices.find(v => v.id === elVoice)?.name || 'صوتك'}`,
-      note: kind === 'gtts' ? '⚠️ الصوت الأصلي من Gemini — ElevenLabs هيطلع بصوت مختلف.' : 'نفس صوتك ونفس إعدادات الأداء — بيتخصم عدد حروف الحتة بس.',
-      speak: (t, c) => EL.speak(EL.prepareText(t), elVoice, { ...perfOf(), previousText: c?.prev ? EL.prepareText(c.prev) : '', nextText: c?.next ? EL.prepareText(c.next) : '' }),
-      convert: blob => EL.voiceChange(blob, elVoice, perfOf()), // 🎙️→🔄 تسجيلك بصوت ElevenLabs
+      note: kind === 'gtts' ? '⚠️ الصوت الأصلي من Gemini — ElevenLabs هيطلع بصوت مختلف.' : `نفس صوتك ونفس إعدادات الأداء ${origPerf ? 'اللي اتولّد بيها الكلام الأصلي' : 'اللي في الكارت'} (${perfTxt(fixPerf())})${origPerf && origKey !== nowKey ? ' — مش اللي في الكارت دلوقتي، علشان تطلع زي الأصل' : ''}. بيتخصم عدد حروف الحتة بس.`,
+      speak: (t, c) => EL.speak(EL.prepareText(t), elVoice, { ...fixPerf(), previousText: c?.prev ? EL.prepareText(c.prev) : '', nextText: c?.next ? EL.prepareText(c.next) : '' }),
+      convert: blob => EL.voiceChange(blob, elVoice, fixPerf()), // 🎙️→🔄 تسجيلك بصوت ElevenLabs
     });
     if (GT.hasKey()) providers.push({
       id: 'gtts', name: `Gemini — ${gVoice} (مجاني)`,
@@ -2419,7 +2427,7 @@ function wireAudioControls(li, b, sync) {
           }
         }
         const blob = bufferToWavBlob(buf);
-        const id = await AL.addClip({ name: `✏️ مصلّح — ${au.name || ''}`, kind, text: EL.prepareText(b.text || ''), voice: `fixed:${Date.now()}`, dur: buf.duration, blob });
+        const id = await AL.addClip({ name: `✏️ مصلّح — ${au.name || ''}`, kind, text: EL.prepareText(b.text || ''), voice: `fixed:${Date.now()}`, ...(kind === 'ai' ? { perfKey: origKey || nowKey } : {}), dur: buf.duration, blob });
         useAudio(kind, buf, au.name || (kind === 'gtts' ? 'Gemini' : 'ElevenLabs'), blob, id, '✅ اتحفظ الصوت المصلّح واتحط في الكارت (والنسخة القديمة لسه في 📚 المكتبة).');
       },
     });
