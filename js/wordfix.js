@@ -564,8 +564,9 @@ export function openWordFix(opts) {
   // 🔗 السياق: ٣ كلمات قبل و٣ بعد — بيتبعتوا للمولّد كمعلومة عن الجملة (ElevenLabs previous_text/next_text)، مش بيتنطقوا
   const ctxWords = () => ({ prev: words.slice(Math.max(0, selA - 3), selA).map(w => w.text).join(' '), next: words.slice(selB + 1, selB + 4).map(w => w.text).join(' ') });
   // mic = تسجيلك بصوتك: مابنغيّرش طبقته أبدًا (تغيير الطبقة بالسرعة كان بيطلّع صوت عيّل) — لون الصوت والصدى بس
-  const fitTone = async (b, mic = false) => {
-    if (!q('tone').checked) return b;
+  // same = نفس المولّد ونفس الصوت اللي اتعمل بيه الأصل: مابنلمسش الطبقة ولا اللون (أي تعديل بيبعّده عن الأصل) — العلو بس
+  const fitTone = async (b, mic = false, same = false) => {
+    if (!q('tone').checked || same) return b;
     try { return await matchTone(b, work, A, B, { pitch: !mic, eq: true, reverb: 0 }); } catch { return b; }
   };
   const makeTake = async (p, say, label) => {
@@ -573,7 +574,7 @@ export function openWordFix(opts) {
     // والسياق بيتبعت معلومة للمولّد لو العلامة متعلّمة
     const c = q('ctx').checked ? ctxWords() : null;
     const raw = await conform(await decode(await (await p.speak(say, c)).arrayBuffer()), work);
-    await addTake(await fitTone(trimEdges(raw)), label);
+    await addTake(await fitTone(trimEdges(raw), false, p.id === opts.provider), label);
   };
   // 🏛️ المكان بيتقاس مرة لكل حتة معلّمة
   let roomKey = '', roomCache = null;
@@ -697,7 +698,7 @@ export function openWordFix(opts) {
     try {
       const blob = await conv.convert(toWav(t.base || t.buf));
       const raw = await conform(await decode(await blob.arrayBuffer()), work);
-      await addTake(await fitTone(trimEdges(raw)), `${t.prov} ← صوتك 🔄`, t.gain || 1);
+      await addTake(await fitTone(trimEdges(raw), false, opts.provider === 'ai'), `${t.prov} ← صوتك 🔄`, t.gain || 1);
       renderTakes(); ui(); playPatched();
       status('✅ اتحوّلت لصوتك. اسمعها في الجملة، ولو تمام دوس «✅ اعتمد التصليح ده».');
     } catch (e) { status('❌ ' + (e.message || e)); } finally { ui(); }
