@@ -141,7 +141,7 @@ const MOVES = {
   car: 'the car driving slowly with its headlights on', vintage: 'the vintage car driving slowly away', train: 'the train moving slowly along the tracks', boat: 'the boat swaying gently', lantern: 'the lantern flame flickering', tea: 'steam rising from the tea, the candle flame flickering', lighthouse: 'the lighthouse beam sweeping slowly', cabin: 'chimney smoke rising',
 };
 
-// ✍️ وصفك بكلامك: فيه ناس؟ ← يظهروا من ضهرهم أو سيلويت من غير وش (بدل «No people»)
+// ✍️ وصفك بكلامك: فيه ناس؟ ← يظهروا عادي بوشوشهم، بلبس محتشم (بدل «No people») — الخلفيات التلقائية لسه من غير ناس
 const PERSON = /(راجل|رجل|رجال|ست\b|سيدة|امرأة|امراة|بنت|ولد|طفل|أطفال|اطفال|شخص|ناس|شاب|عجوز|بيصلي|يصلي|مصلي|\bman\b|\bmen\b|woman|women|person|people|child|kid|boy|girl|praying|worshipper)/i;
 export const hasPerson = t => PERSON.test(String(t || ''));
 export function compose(sel, { aspect = '9:16', tool = 'gemini', desc = '', descPlace = false } = {}) {
@@ -164,14 +164,14 @@ export function compose(sel, { aspect = '9:16', tool = 'gemini', desc = '', desc
     extras.length ? extras.join(', ').replace(/^./, c => c.toUpperCase()) + '.' : '',
     (en('palette', sel.palette) || 'muted teal-and-orange color grade').replace(/^./, c => c.toUpperCase()) + ', soft diffused light, deep shadows, fine natural textures.',
     `Simple, elegant composition. ${mood.length ? mood.join(', ').replace(/^./, c => c.toUpperCase()) + '.' : 'Calm and serene.'}`,
-    people ? 'Any person is seen only from behind or as a soft silhouette, face not visible, modest and respectful. No text, no letters, no logos.' : 'No people, no text, no letters, no logos.',
+    people ? 'The people look natural and realistic, modestly dressed and respectful, with natural faces and correct hands. No text, no letters, no logos.' : 'No people, no text, no letters, no logos.',
   ].filter(Boolean);
   let image = parts.join(' ').replace(/\s+/g, ' ').trim();
   if (tool === 'midjourney') image = image.replace(/^Cinematic [^,]+ photograph, /, 'Cinematic photograph, ') + ` --ar ${aspect} --style raw`;
   const moves = [...new Set([desc && !descPlace ? '' : sel.subject, ...(sel.sky || []), ...(sel.weather || []), ...(sel.extras || [])].map(k => MOVES[k]).filter(Boolean))].slice(0, 4);
   // برومبت الفيديو كامل لوحده (فيه المشهد نفسه) — بيشتغل من الكلام بس (Text to Video) أو مع الصورة (Frames to Video)
   const look = [sceneLine, [...sky, ...weather].length ? [...sky, ...weather].join(', ').replace(/^./, c => c.toUpperCase()) + '.' : '', (en('palette', sel.palette) || 'muted teal-and-orange color grade').replace(/^./, c => c.toUpperCase()) + ', soft cinematic light.'].filter(Boolean).join(' ');
-  const video = `Cinematic ${fmt} video. ${look} Camera: ${(en('motion', sel.motion) || 'very slow cinematic push-in').replace(/^./, c => c.toUpperCase())}, 8 seconds, smooth and steady. Only subtle motion: ${moves.length ? moves.join(', ') : 'soft light and air moving gently'}. The warm lights stay on. ${people ? 'The person stays calm and natural, face never visible.' : 'No people,'} no text, no camera shake, no cuts.`.replace('visible. no text', 'visible. No text');
+  const video = `Cinematic ${fmt} video. ${look} Camera: ${(en('motion', sel.motion) || 'very slow cinematic push-in').replace(/^./, c => c.toUpperCase())}, 8 seconds, smooth and steady. Only subtle motion: ${moves.length ? moves.join(', ') : 'soft light and air moving gently'}. The warm lights stay on. ${people ? 'The person moves calmly and naturally, face and hands stay natural and consistent.' : 'No people,'} no text, no camera shake, no cuts.`.replace('visible. no text', 'visible. No text');
   return { image, video };
 }
 
