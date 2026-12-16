@@ -124,7 +124,8 @@ export async function voiceChange(audioBlob, voiceId = '', perf = {}) {
   const fd = new FormData();
   fd.append('audio', audioBlob, 'word.webm');
   fd.append('model_id', 'eleven_multilingual_sts_v2');
-  fd.append('remove_background_noise', 'true');
+  // remove_background_noise كان بيعصر الصوت ويطلّعه رفيع/أخنف — المايك نفسه بقى من غير فلاتر
+  fd.append('remove_background_noise', 'false');
   fd.append('voice_settings', JSON.stringify({ stability: perf.stability ?? 0.6, similarity_boost: 0.9, style: perf.style ?? 0, use_speaker_boost: true }));
   const res = await call(`/v1/speech-to-speech/${encodeURIComponent(voiceId || elevenVoiceId)}?output_format=mp3_44100_128`, { method: 'POST', headers: { Accept: 'audio/mpeg' }, body: fd });
   if (!res.ok) throw new Error(`ElevenLabs (تحويل الصوت) ${res.status}: ${await errorText(res)}`);

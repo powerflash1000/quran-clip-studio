@@ -228,7 +228,7 @@ export async function matchTone(take, orig, a, b, { pitch = true, eq = true, rev
   if (eq) {
     const [bo, bt] = await Promise.all([bands(orig, c0, c1), bands(take)]);
     const ro = bo.map(x => x / bo[1]), rt = bt.map(x => x / bt[1]);
-    g = [0, 1, 2].map(i => i === 1 ? 0 : Math.max(-9, Math.min(9, 20 * Math.log10(ro[i] / rt[i]))));
+    g = [0, 1, 2].map(i => i === 1 ? 0 : Math.max(-4, Math.min(4, 20 * Math.log10(ro[i] / rt[i]))));
   }
   if (rate === 1 && !eq && !reverb) return take;
   const len = Math.ceil(take.length / rate) + (reverb ? Math.round(take.sampleRate * 0.4) : 0);
@@ -252,23 +252,106 @@ const rms = (b, t0 = 0, t1 = b.duration) => {
   let s = 0, n = 0; for (let i = a; i < z; i += 2) { if (Math.abs(d[i]) > 0.003) { s += d[i] * d[i]; n++; } }
   return n ? Math.sqrt(s / n) : 0;
 };
+// ===== 🏛️ صدى المكان ودوشته: بنقيسهم من الصوت الأصلي ونحطّهم على النسخة الجديدة (تسجيلك/المولّد بيطلع ناشف) =====
+// منحنى العلو بالديسيبل (نافذة ٢٠ م.ث كل ١٠ م.ث)
+function envDb(b, t0 = 0, t1 = b.duration) {
+  const d = b.getChannelData(0), sr = b.sampleRate, hop = Math.round(sr * 0.01), win = hop * 2;
+  const a = Math.max(0, Math.floor(t0 * sr)), z = Math.min(d.length - win, Math.floor(t1 * sr)), out = [];
+  for (let i = a; i < z; i += hop) { let e = 0; for (let j = i; j < i + win; j += 2) e += d[j] * d[j]; out.push(10 * Math.log10(e / (win / 2) + 1e-12)); }
+  return out.map((v, i) => (v + (out[i - 1] ?? v) + (out[i + 1] ?? v)) / 3);
+}
+// زمن الصدى (RT60 تقريبي بالثواني) من نهايات الكلام: الصوت بيقع ٥→٢٥ ديسيبل في قد إيه
+export function decayTime(b, t0 = 0, t1 = b.duration) {
+  const db = envDb(b, t0, t1); if (db.length < 20) return 0;
+  const top = Math.max(...db), rts = [];
+  for (let i = 1; i < db.length - 1; i++) {
+    if (db[i] < top - 30 || db[i] < db[i - 1] || db[i] < db[i + 1]) continue;
+    let k5 = -1, k25 = -1;
+    for (let j = i + 1; j < Math.min(db.length, i + 150); j++) {
+      if (db[j] > db[i] + 1) break;
+      if (k5 < 0 && db[j] < db[i] - 5) k5 = j;
+      if (db[j] < db[i] - 25) { k25 = j; break; }
+    }
+    if (k5 > 0 && k25 > k5) rts.push(3 * (k25 - k5) * 0.01);
+  }
+  if (!rts.length) return 0;
+  rts.sort((x, y) => x - y);
+  return rts[Math.floor(rts.length * 0.6)];
+}
+// قياس المكان حوالين الحتة: الصدى + دوشة الخلفية (أهدى حتة) ونسبتها للكلام
+export function roomOf(orig, a, b) {
+  const t0 = Math.max(0, a - 5), t1 = Math.min(orig.duration, b + 5);
+  const rt = Math.max(0, Math.min(3, decayTime(orig, t0, t1)));
+  const db = envDb(orig, t0, t1); let bi = 0, bv = Infinity;
+  for (let i = 0; i + 30 <= db.length; i += 5) { const m = Math.max(...db.slice(i, i + 30)); if (m < bv) { bv = m; bi = i; } }
+  const q0 = t0 + bi * 0.01, tone = slice(orig, q0, Math.min(orig.duration, q0 + 0.3));
+  const sp = rms(orig, t0, t1), tr = rmsAll(tone);
+  // المقياس بيطلّع أقل من الـ RT الحقيقي (الصوت المباشر بيغطي) — فالـ IR أطول، والكمية بتتظبط بـ calibrateWet
+  return { rt, rtIR: Math.max(0.3, Math.min(3.5, rt * 2.3)), tone, ratio: sp && tr ? Math.min(0.3, tr / sp) : 0, wet: rt < 0.12 ? 0 : Math.min(1, rt / 1.6) };
+}
+const rmsAll = b => { const d = b.getChannelData(0); let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i]; return d.length ? Math.sqrt(s / d.length) : 0; };
+function roomIR(ctx, rt) {
+  const sr = ctx.sampleRate, len = Math.max(0.2, Math.min(3.5, rt * 1.1)), n = Math.round(sr * len), pre = Math.round(sr * 0.012);
+  const ir = ctx.createBuffer(2, n + pre, sr);
+  for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < n; i++) x[pre + i] = (Math.random() * 2 - 1) * Math.exp(-6.91 * i / (sr * Math.max(0.15, rt))); }
+  return ir;
+}
+// بيحط الصدى (wet 0–1) والدوشة على نسخة ناشفة — والذيل (tail ث) بيتركّب فوق الكلام اللي بعدها مش بيطوّل الجملة
+export async function addRoom(dry, room, wet = room.wet) {
+  const sr = dry.sampleRate, rt = Math.max(0.3, room.rtIR || room.rt || 0.8), tail = wet > 0.01 ? Math.min(0.9, rt * 0.6) : 0;
+  const n = dry.length + Math.round(tail * sr);
+  const oc = new OfflineAudioContext(dry.numberOfChannels, n, sr);
+  const src = oc.createBufferSource(); src.buffer = dry; src.connect(oc.destination);
+  if (wet > 0.01) {
+    const cv = oc.createConvolver(); cv.buffer = roomIR(oc, rt);
+    const g = oc.createGain(); g.gain.value = wet * 0.9;
+    src.connect(cv).connect(g).connect(oc.destination);
+  }
+  src.start();
+  const out = await oc.startRendering();
+  // دوشة المكان (room tone) بنفس نسبتها للكلام في الأصل — ping-pong علشان مفيش تكّة في اللفّة
+  if (room.ratio > 0 && room.tone && room.tone.length > 200) {
+    const t = room.tone.getChannelData(0), tr = rmsAll(room.tone), sp = rms(out) || rmsAll(out);
+    const k = tr ? room.ratio * sp / tr : 0, L = t.length, F = Math.round(sr * FADE * 2);
+    for (let c = 0; c < out.numberOfChannels; c++) {
+      const d = out.getChannelData(c);
+      for (let i = 0; i < d.length; i++) { const p = i % (2 * L), j = p < L ? p : 2 * L - 1 - p; d[i] += t[j] * k * Math.min(1, i / F, (d.length - 1 - i) / F); }
+    }
+  }
+  return { buf: out, tail };
+}
+// كمية الصدى اللي تخلّي النسخة الجديدة تتقاس زي الأصل بالظبط (بنفس المقياس، فغلطه بيلغي نفسه)
+export async function calibrateWet(dry, room) {
+  const goal = room.rt, base = decayTime(dry);
+  if (!goal || goal <= base + 0.02) return 0;
+  let lo = 0, hi = 1, best = room.wet, err = Infinity;
+  for (let k = 0; k < 7; k++) {
+    const mid = (lo + hi) / 2, m = decayTime((await addRoom(dry, room, mid)).buf);
+    if (!m) break;
+    if (Math.abs(m - goal) < err) { err = Math.abs(m - goal); best = mid; }
+    if (m < goal) lo = mid; else hi = mid;
+  }
+  return Math.round(best * 20) / 20;
+}
 // بيحط الحتة الجديدة مكان [a,b] بفيد صغير في الطرفين وبعلو قريب من الأصل
-export function splice(orig, snip, a, b, gainMul = 1) {
+export function splice(orig, snip, a, b, gainMul = 1, tail = 0) {
   const sr = orig.sampleRate, A = Math.round(a * sr), Bz = Math.round(b * sr), F = Math.round(FADE * sr);
   // العلو: زي الكلام اللي حوالين الحتة (ثانية قبلها وثانية بعدها) — مش بس الكلمة الغلط نفسها
   const g = (() => {
     const r0 = rms(orig, Math.max(0, a - 1.2), Math.min(orig.duration, b + 1.2)) || rms(orig, a, b), r1 = rms(snip);
     return (r0 && r1 ? Math.min(3, Math.max(0.3, r0 / r1)) : 1) * gainMul;
   })();
-  const len = A + snip.length + (orig.length - Bz);
+  // الذيل (صدى بعد آخر الكلمة) بيتجمع فوق اللي بعدها، فطول الجملة بيزيد بطول الكلمة بس
+  const T = Math.min(snip.length - 1, Math.round(tail * sr)), core = snip.length - T;
+  const len = A + core + (orig.length - Bz);
   const out = new AudioBuffer({ length: len, numberOfChannels: orig.numberOfChannels, sampleRate: sr });
   for (let c = 0; c < orig.numberOfChannels; c++) {
     const o = orig.getChannelData(c), s = snip.getChannelData(Math.min(c, snip.numberOfChannels - 1)), d = out.getChannelData(c);
     d.set(o.subarray(0, A), 0);
-    for (let i = 0; i < snip.length; i++) d[A + i] = s[i] * g * Math.min(1, i / F, (snip.length - 1 - i) / F);
-    d.set(o.subarray(Bz), A + snip.length);
+    d.set(o.subarray(Bz), A + core);
     for (let i = 0; i < F && A - 1 - i >= 0; i++) d[A - 1 - i] *= i / F;               // الكلام اللي قبلها بيخفت
-    for (let i = 0; i < F && A + snip.length + i < len; i++) d[A + snip.length + i] *= i / F; // واللي بعدها بيعلى
+    for (let i = 0; i < F && A + core + i < len; i++) d[A + core + i] *= i / F; // واللي بعدها بيعلى
+    for (let i = 0; i < snip.length && A + i < len; i++) d[A + i] += s[i] * g * Math.min(1, i / F, (snip.length - 1 - i) / F);
   }
   return out;
 }
@@ -326,7 +409,8 @@ export function openWordFix(opts) {
     </div>
     <div class="wf-row wf-vars" data-x="vars"></div>
     <div class="wf-row"><label class="check" title="بيقرّب طبقة الصوت ولونه (الباس والحدة) للكلام اللي حواليها — مهم مع التسجيل بصوتك"><input type="checkbox" data-x="tone" checked> 🎚️ طابق الطبقة واللون مع الكلام اللي حواليها</label>
-      <label>صدى <input type="range" data-x="verb" min="0" max="1" step="0.05" value="0" style="width:90px"></label></div>
+      <label class="check" title="بيقيس صدى المكان (مسجد/قاعة) ودوشة الخلفية من الصوت الأصلي حوالين الكلمة ويحطّهم على النسخة الجديدة — علشان تسجيلك مايطلعش ناشف"><input type="checkbox" data-x="room" checked> 🏛️ طابق صدى المكان ودوشته</label>
+      <label title="كمية الصدى: بتتظبط لوحدها من الأصل، وتقدر تزوّدها أو تقلّلها">صدى <input type="range" data-x="verb" min="0" max="1" step="0.05" value="0" style="width:90px"></label> <span class="wf-hint" data-x="roomLbl"></span></div>
     <div class="wf-row"><label class="check"><input type="checkbox" data-x="ctx"> 🔗 ابعت للمولّد الكلام اللي حواليها كسياق (للمولّد بس — مابيتنطقش ومابيتركّبش)</label>
       <label class="check" title="لما تسمع النسخة الجديدة: من غير العلامة بتسمع الحتة المعلّمة بس، وبالعلامة بتسمع ثانية ونص قبلها وبعدها علشان تحكم على الانتقال"><input type="checkbox" data-x="around"> 👂 اسمع قبلها وبعدها</label>
       <span>علو النسخة: <button class="btn icon" data-x="vDown" type="button" title="أوطى">🔉</button><button class="btn icon" data-x="vUp" type="button" title="أعلى">🔊</button> <span data-x="vPct"></span></span>
@@ -455,25 +539,41 @@ export function openWordFix(opts) {
     q('vPct').textContent = takes[take] ? `${Math.round((takes[take].gain || 1) * 100)}٪` : '';
     q('pVal').textContent = takes[take] ? `${(takes[take].semi || 0) > 0 ? '+' : ''}${(takes[take].semi || 0)}` : '';
     q('takes').innerHTML = takes.map((t, i) => `<button class="btn${i === take ? ' on' : ''}" data-t="${i}" type="button">▶ نسخة ${i + 1} — ${t.prov}</button>`).join('');
-    q('takes').querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { take = +b.dataset.t; renderTakes(); ui(); playPatched(); }; });
+    q('takes').querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { take = +b.dataset.t; roomLbl(takes[take]); renderTakes(); ui(); playPatched(); }; });
   };
 
   // 🔗 السياق: ٣ كلمات قبل و٣ بعد — بيتبعتوا للمولّد كمعلومة عن الجملة (ElevenLabs previous_text/next_text)، مش بيتنطقوا
   const ctxWords = () => ({ prev: words.slice(Math.max(0, selA - 3), selA).map(w => w.text).join(' '), next: words.slice(selB + 1, selB + 4).map(w => w.text).join(' ') });
   // mic = تسجيلك بصوتك: مابنغيّرش طبقته أبدًا (تغيير الطبقة بالسرعة كان بيطلّع صوت عيّل) — لون الصوت والصدى بس
   const fitTone = async (b, mic = false) => {
-    const on = q('tone').checked, verb = Number(q('verb').value) || 0;
-    if (!on && !verb) return b;
-    try { return await matchTone(b, work, A, B, { pitch: on && !mic, eq: on, reverb: verb }); } catch { return b; }
+    if (!q('tone').checked) return b;
+    try { return await matchTone(b, work, A, B, { pitch: !mic, eq: true, reverb: 0 }); } catch { return b; }
   };
   const makeTake = async (p, say, label) => {
     // بيتنطق النص اللي في الخانة بس (مفيش قص من جملة أطول — ده اللي كان بيطلّع حروف زيادة ومكررة)،
     // والسياق بيتبعت معلومة للمولّد لو العلامة متعلّمة
     const c = q('ctx').checked ? ctxWords() : null;
     const raw = await conform(await decode(await (await p.speak(say, c)).arrayBuffer()), work);
-    takes.push({ buf: await fitTone(trimEdges(raw)), prov: label, gain: 1 }); take = takes.length - 1;
+    await addTake(await fitTone(trimEdges(raw)), label);
   };
-  const patched = () => takes[take] && splice(work, takes[take].buf, A, B, takes[take].gain || 1);
+  // 🏛️ المكان بيتقاس مرة لكل حتة معلّمة
+  let roomKey = '', roomCache = null;
+  const getRoom = () => {
+    const k = `${A.toFixed(3)},${B.toFixed(3)},${changed}`;
+    if (k !== roomKey) { roomKey = k; roomCache = roomOf(work, A, B); }
+    return roomCache;
+  };
+  const roomLbl = t => {
+    const r = q('room').checked && t && !t.orig ? getRoom() : null;
+    q('roomLbl').textContent = r ? (r.rt >= 0.3 ? `🏛️ صدى الأصل ≈ ${r.rt.toFixed(1)} ث` : '🏛️ الأصل تقريبًا من غير صدى') : '';
+    if (t && t.wet != null) q('verb').value = t.wet;
+  };
+  const addTake = async (dry, prov, gain = 1) => {
+    const t = { base: dry, buf: dry, prov, gain, tail: 0 };
+    takes.push(t); take = takes.length - 1;
+    await reshape(t); roomLbl(t); return t;
+  };
+  const patched = () => takes[take] && splice(work, takes[take].buf, A, B, takes[take].gain || 1, takes[take].tail || 0);
   const playPatched = () => { const p = patched(); if (!p) return; const len = takes[take].buf.duration, ar = q('around').checked; play(ar ? Math.max(0, A - 1.5) : A, Math.min(p.duration, A + len + (ar ? 1.2 : 0)), p); };
   q('gen').onclick = async () => {
     const p = providers.find(x => x.id === q('prov').value), say = q('say').value.trim();
@@ -486,12 +586,16 @@ export function openWordFix(opts) {
     } catch (e) { status('❌ ' + (e.message || e)); } finally { btn.disabled = false; ui(); }
   };
   // الاختيارات دي بتتفتكر (وأول مرة كلها مقفولة)
-  for (const k of ['ctx', 'around', 'recConv']) {
+  for (const k of ['ctx', 'around', 'recConv', 'room']) {
     const el = q(k); if (!el) continue;
     try { const v = localStorage.getItem('qcs:wf:' + k); if (v !== null) el.checked = v === '1'; } catch {}
     el.addEventListener('change', () => { try { localStorage.setItem('qcs:wf:' + k, el.checked ? '1' : '0'); } catch {} });
   }
   q('playNew').onclick = playPatched;
+  // 🏛️ الصدى: السلايدر والعلامة بيعيدوا تركيب النسخة المختارة
+  const reRoom = async () => { const t = takes[take]; if (!t || t.orig) return; await reshape(t); roomLbl(t); renderTakes(); ui(); playPatched(); };
+  q('verb').onchange = () => { const t = takes[take]; if (t && !t.orig) { t.wet = Number(q('verb').value) || 0; reRoom(); } };
+  q('room').addEventListener('change', reRoom);
   q('playNewSel').onclick = () => { const t = takes[take]; if (!t) return; const p = patched(); play(A, A + t.buf.duration, p); };
   // 🔤 النطق بحروف إنجليزي: تكتب الصوت زي ما إنت عايز تسمعه (az-zutt، ruh-maa'…) والمولّد بيقراه كده
   q('latin').onclick = () => {
@@ -507,7 +611,7 @@ export function openWordFix(opts) {
     if (rec) { rec.stop(); return; }
     if (selA < 0) { status('دوس على الكلمة الأول.'); return; }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
       const chunks = []; rec = new MediaRecorder(stream);
       rec.ondataavailable = e => e.data.size && chunks.push(e.data);
       rec.onstop = async () => {
@@ -521,7 +625,7 @@ export function openWordFix(opts) {
             catch (e) { status('⚠️ التحويل مانفعش (' + (e.message || e) + ') — حطيت تسجيلك زي ما هو.'); }
           }
           const raw = await conform(await decode(await blob.arrayBuffer()), work);
-          takes.push({ buf: await fitTone(trimEdges(raw), true), prov: label, gain: 1 }); take = takes.length - 1;
+          await addTake(await fitTone(trimEdges(raw), true), label);
           renderTakes(); ui(); playPatched();
           status('اسمعها (عايز تسمع قبلها وبعدها؟ علّم «👂»). لو علوها مختلف ظبّطه بـ 🔉/🔊، ولو عجبتك «✅ اعتمد التصليح ده».');
         } catch (e) { status('❌ ' + (e.message || e)); }
@@ -534,7 +638,8 @@ export function openWordFix(opts) {
   const reshape = async t => {
     const base = t.base || (t.base = t.buf);
     const rate = Math.pow(2, (t.semi || 0) / 12), soft = q('soft').checked;
-    if (rate === 1 && !soft) { t.buf = base; return; }
+    let shaped = base;
+    if (rate !== 1 || soft) {
     const oc = new OfflineAudioContext(base.numberOfChannels, Math.ceil(base.length / rate) + 64, base.sampleRate);
     const src = oc.createBufferSource(); src.buffer = base; src.playbackRate.value = rate;
     let node = src;
@@ -546,13 +651,18 @@ export function openWordFix(opts) {
       node.connect(comp); comp.connect(lp); lp.connect(ease); node = ease;
     }
     node.connect(oc.destination); src.start();
-    t.buf = trimEdges(await oc.startRendering());
+    shaped = trimEdges(await oc.startRendering());
+    }
+    if (!t.orig && q('room').checked) {
+      const r = getRoom(); if (t.wet == null) t.wet = await calibrateWet(shaped, r);
+      const o = await addRoom(shaped, r, t.wet); t.buf = o.buf; t.tail = o.tail;
+    } else { t.buf = shaped; t.tail = 0; }
   };
   // لو مفيش نسخة متولّدة: التعديل (العلو/الطبقة/هدّيها) بيشتغل على الكلمة الأصلية نفسها
   const ensureTake = () => {
     if (takes[take]) return takes[take];
     if (selA < 0) { status('دوس على الكلمة الأول.'); return null; }
-    takes.push({ buf: slice(work, A, B), prov: 'الأصلية 🎛️', gain: 1 }); take = takes.length - 1;
+    takes.push({ buf: slice(work, A, B), prov: 'الأصلية 🎛️', gain: 1, orig: true }); take = takes.length - 1;
     status('🎛️ بتعدّل الكلمة الأصلية نفسها (من غير توليد). اللي بتسمعه دلوقتي هو بعد التعديل — ولو عجبك دوس «✅ اعتمد التصليح ده». «▶ الأصلي» بيسمّعك قبل التعديل للمقارنة.');
     return takes[take];
   };
@@ -568,14 +678,14 @@ export function openWordFix(opts) {
     try {
       const blob = await conv.convert(toWav(t.base || t.buf));
       const raw = await conform(await decode(await blob.arrayBuffer()), work);
-      takes.push({ buf: await fitTone(trimEdges(raw)), prov: `${t.prov} ← صوتك 🔄`, gain: t.gain || 1 }); take = takes.length - 1;
+      await addTake(await fitTone(trimEdges(raw)), `${t.prov} ← صوتك 🔄`, t.gain || 1);
       renderTakes(); ui(); playPatched();
       status('✅ اتحوّلت لصوتك. اسمعها في الجملة، ولو تمام دوس «✅ اعتمد التصليح ده».');
     } catch (e) { status('❌ ' + (e.message || e)); } finally { ui(); }
   };
   q('accept').onclick = () => {
     const p = patched(); if (!p) return;
-    const len = takes[take].buf.duration, delta = len - (B - A);
+    const len = takes[take].buf.duration - (takes[take].tail || 0), delta = len - (B - A);
     work = p; changed++;
     // الكلمات اللي بعد الحتة بتتزق بفرق الطول، والحتة نفسها بتاخد طولها الجديد
     words.forEach((w, i) => { if (i > selB) { w.start += delta; w.end += delta; } });
