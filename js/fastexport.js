@@ -12,6 +12,17 @@ import { SAMPLE_RATE } from './audio.js';
 import { bgSchedule, pickBg, loadVideoSource, seekVideo } from './bglist.js';
 import { videoFrames, recoverFrames } from './vframes.js';
 
+// 🪟 لما التاب يبقى في الخلفية: المتصفح بيبطّأ setTimeout لحد مرة في الثانية (وبعد ٥ دقايق مرة في الدقيقة) فالتصدير كان بيبان واقف.
+// رسالة على MessageChannel مابتتبطّأش، فبنستخدمها نسيب المتصفح يتنفّس من غير ما نستنى مؤقت.
+const chan = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
+const queue = [];
+if (chan) chan.port1.onmessage = () => queue.shift()?.();
+export function yieldNow() {
+  if (chan) return new Promise(r => { queue.push(r); chan.port2.postMessage(0); });
+  return new Promise(r => setTimeout(r, 0));
+}
+const breathe = () => (typeof document !== 'undefined' && document.hidden) || !globalThis.scheduler?.yield ? yieldNow() : globalThis.scheduler.yield();
+
 const AVC_CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.640032', 'avc1.42e028'];
 
 function testCodecs() {
@@ -304,8 +315,7 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
     if (encodeError) throw encodeError;
     if (i % 10 === 0) {
       onProgress?.(i / totalFrames);
-      if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
-      else await new Promise(r => setTimeout(r, 0));
+      await breathe();
     }
   }
   const flushStart = performance.now();
@@ -367,7 +377,7 @@ export async function exportLongLoop(totalSecs, writable, onProgress) {
     await chain;
     if (werr) throw werr;
     onProgress?.((r + 1) / reps);
-    await new Promise(res => setTimeout(res, 0));
+    await breathe();
   }
   muxer.finalize();
   await chain;
