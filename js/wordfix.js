@@ -322,19 +322,20 @@ export function openWordFix(opts) {
       <select data-x="prov">${providers.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select>
       <button class="btn primary" data-x="gen" type="button">🔁 ولّد الحتة دي بس</button>
       <button class="btn" data-x="rec" type="button" title="لو المولّد مصمم يقولها غلط: سجّل الكلمة بصوتك من المايك وتتركّب مكانها">🎙️ سجّلها بصوتك</button>
-      ${providers.some(p => p.convert) ? '<label class="check" title="بيبعت تسجيلك لـ ElevenLabs ويرجّعه بنفس نطقك ونبرتك بس بصوت الـ voice بتاعك هناك — فمايبانش فرق في الصوت"><input type="checkbox" data-x="recConv" checked> 🔄 حوّل تسجيلي لصوت ElevenLabs</label>' : ''}
+      ${providers.some(p => p.convert) ? '<label class="check" title="بيبعت تسجيلك لـ ElevenLabs ويرجّعه بنفس نطقك ونبرتك بس بصوت الـ voice بتاعك هناك — فمايبانش فرق في الصوت"><input type="checkbox" data-x="recConv"> 🔄 حوّل تسجيلي لصوت ElevenLabs</label>' : ''}
     </div>
     <div class="wf-row wf-vars" data-x="vars"></div>
     <div class="wf-row"><label class="check" title="بيقرّب طبقة الصوت ولونه (الباس والحدة) للكلام اللي حواليها — مهم مع التسجيل بصوتك"><input type="checkbox" data-x="tone" checked> 🎚️ طابق الطبقة واللون مع الكلام اللي حواليها</label>
       <label>صدى <input type="range" data-x="verb" min="0" max="1" step="0.05" value="0" style="width:90px"></label></div>
-    <div class="wf-row"><label class="check"><input type="checkbox" data-x="ctx" checked> 🔗 ابعت الجملة اللي حواليها كسياق (مابتتنطقش — بس بتخلّي النبرة طبيعية)</label>
+    <div class="wf-row"><label class="check"><input type="checkbox" data-x="ctx"> 🔗 ابعت للمولّد الكلام اللي حواليها كسياق (للمولّد بس — مابيتنطقش ومابيتركّبش)</label>
+      <label class="check" title="لما تسمع النسخة الجديدة: من غير العلامة بتسمع الحتة المعلّمة بس، وبالعلامة بتسمع ثانية ونص قبلها وبعدها علشان تحكم على الانتقال"><input type="checkbox" data-x="around"> 👂 اسمع قبلها وبعدها</label>
       <span>علو النسخة: <button class="btn icon" data-x="vDown" type="button" title="أوطى">🔉</button><button class="btn icon" data-x="vUp" type="button" title="أعلى">🔊</button> <span data-x="vPct"></span></span>
       <span>طبقة الصوت: <button class="btn icon" data-x="pDown" type="button" title="أتخن / أوطى طبقة (نص درجة)">⬇️</button><button class="btn icon" data-x="pUp" type="button" title="أرفع / أعلى طبقة (نص درجة)">⬆️</button> <span data-x="pVal"></span></span>
       <label class="check" title="بيهدّي الكلمة لو طالعة بحماس أو بقوة: بيقلّل الفرق بين الأعلى والأوطى فيها ويهدّي أولها"><input type="checkbox" data-x="soft"> 🪶 هدّيها</label></div>
     <p class="wf-hint" data-x="provNote"></p>
     <div class="wf-takes" data-x="takes"></div>
     <div class="wf-row">
-      <button class="btn primary" data-x="playNew" type="button" disabled>▶ اسمع بعد التعديل (في الجملة)</button>
+      <button class="btn primary" data-x="playNew" type="button" disabled>▶ اسمع بعد التعديل</button>
       <button class="btn" data-x="playNewSel" type="button" disabled>▶ الكلمة بعد التعديل لوحدها</button>
       <button class="btn primary" data-x="accept" type="button" disabled>✅ اعتمد التصليح ده</button>
       ${providers.some(p => p.convert) ? '<button class="btn" data-x="convTake" type="button" disabled title="مثلًا: ولّدت الكلمة بـ Gemini علشان التشكيل الصح ← دي بتحوّلها لصوتك في ElevenLabs بنفس النطق">🔄 حوّل النسخة دي لصوتي (ElevenLabs)</button>' : ''}
@@ -459,10 +460,11 @@ export function openWordFix(opts) {
 
   // 🔗 السياق: ٣ كلمات قبل و٣ بعد — بيتبعتوا للمولّد كمعلومة عن الجملة (ElevenLabs previous_text/next_text)، مش بيتنطقوا
   const ctxWords = () => ({ prev: words.slice(Math.max(0, selA - 3), selA).map(w => w.text).join(' '), next: words.slice(selB + 1, selB + 4).map(w => w.text).join(' ') });
-  const fitTone = async b => {
+  // mic = تسجيلك بصوتك: مابنغيّرش طبقته أبدًا (تغيير الطبقة بالسرعة كان بيطلّع صوت عيّل) — لون الصوت والصدى بس
+  const fitTone = async (b, mic = false) => {
     const on = q('tone').checked, verb = Number(q('verb').value) || 0;
     if (!on && !verb) return b;
-    try { return await matchTone(b, work, A, B, { pitch: on, eq: on, reverb: verb }); } catch { return b; }
+    try { return await matchTone(b, work, A, B, { pitch: on && !mic, eq: on, reverb: verb }); } catch { return b; }
   };
   const makeTake = async (p, say, label) => {
     // بيتنطق النص اللي في الخانة بس (مفيش قص من جملة أطول — ده اللي كان بيطلّع حروف زيادة ومكررة)،
@@ -472,7 +474,7 @@ export function openWordFix(opts) {
     takes.push({ buf: await fitTone(trimEdges(raw)), prov: label, gain: 1 }); take = takes.length - 1;
   };
   const patched = () => takes[take] && splice(work, takes[take].buf, A, B, takes[take].gain || 1);
-  const playPatched = () => { const p = patched(); if (!p) return; const len = takes[take].buf.duration; play(Math.max(0, A - 1.5), Math.min(p.duration, A + len + 1.2), p); };
+  const playPatched = () => { const p = patched(); if (!p) return; const len = takes[take].buf.duration, ar = q('around').checked; play(ar ? Math.max(0, A - 1.5) : A, Math.min(p.duration, A + len + (ar ? 1.2 : 0)), p); };
   q('gen').onclick = async () => {
     const p = providers.find(x => x.id === q('prov').value), say = q('say').value.trim();
     if (!p || !say) return;
@@ -483,6 +485,12 @@ export function openWordFix(opts) {
       status('اسمعها في الجملة. لو مش مظبوطة: عدّل التشكيل أو جرّب المولّد التاني ودوس «🔁» تاني — كل نسخة بتفضل هنا تختار منها.');
     } catch (e) { status('❌ ' + (e.message || e)); } finally { btn.disabled = false; ui(); }
   };
+  // الاختيارات دي بتتفتكر (وأول مرة كلها مقفولة)
+  for (const k of ['ctx', 'around', 'recConv']) {
+    const el = q(k); if (!el) continue;
+    try { const v = localStorage.getItem('qcs:wf:' + k); if (v !== null) el.checked = v === '1'; } catch {}
+    el.addEventListener('change', () => { try { localStorage.setItem('qcs:wf:' + k, el.checked ? '1' : '0'); } catch {} });
+  }
   q('playNew').onclick = playPatched;
   q('playNewSel').onclick = () => { const t = takes[take]; if (!t) return; const p = patched(); play(A, A + t.buf.duration, p); };
   // 🔤 النطق بحروف إنجليزي: تكتب الصوت زي ما إنت عايز تسمعه (az-zutt، ruh-maa'…) والمولّد بيقراه كده
@@ -513,9 +521,9 @@ export function openWordFix(opts) {
             catch (e) { status('⚠️ التحويل مانفعش (' + (e.message || e) + ') — حطيت تسجيلك زي ما هو.'); }
           }
           const raw = await conform(await decode(await blob.arrayBuffer()), work);
-          takes.push({ buf: await fitTone(trimEdges(raw)), prov: label, gain: 1 }); take = takes.length - 1;
+          takes.push({ buf: await fitTone(trimEdges(raw), true), prov: label, gain: 1 }); take = takes.length - 1;
           renderTakes(); ui(); playPatched();
-          status('اسمعها في الجملة. لو علوها مختلف ظبّطه بـ 🔉/🔊، ولو عجبتك «✅ اعتمد التصليح ده».');
+          status('اسمعها (عايز تسمع قبلها وبعدها؟ علّم «👂»). لو علوها مختلف ظبّطه بـ 🔉/🔊، ولو عجبتك «✅ اعتمد التصليح ده».');
         } catch (e) { status('❌ ' + (e.message || e)); }
       };
       rec.start(); q('rec').textContent = '⏹ وقّف التسجيل';
