@@ -1,7 +1,4 @@
-// ✨ كتابة دهب: «نور» (راس منوّرة بتكتب الكلام) أو «دخان» (شريط دخان دهبي بيطير ويتشكّل كلام).
-// كله محسوب من الوقت (ثابت بين المعاينة والتصدير). مكتوب علشان يبقى خفيف: من غير shadowBlur ولا filter في كل فريم،
-// الدخان صور صغيرة جاهزة (sprite)، والتركيب على مساحة الكلام بس مش الشاشة كلها.
-// 🎨 باليتات: لون الدخان (لونين بيتمزجوا) + لون الكتابة (تدرّج) + طريقة الدمج (نور بيضيء / لون غامق عادي)
+// كتابة دهب بالنور أو الدخان. التوقيت واحد للمعاينة والتصدير.
 export const SMOKE_PALETTES = {
   gold: { name: '🟡 دهبي (الدخان والكتابة دهب)', smoke: ['#ffc460', '#ffe2a0'], core: '#fffbe8', text: ['#fff6cf', '#f2cf6b', '#d9a63a', '#a8741c'], glow: '#ffaa28' },
   blueWhite: { name: '🔵 دخان أزرق + كتابة بيضا', smoke: ['#3d9bff', '#9fdcff'], core: '#eaf6ff', text: ['#ffffff', '#f2f8ff', '#dbeaff', '#bcd6f5'], glow: '#4aa8ff' },
@@ -40,7 +37,6 @@ function progAt(seg, t, nWords) {
   return Math.min(1, Math.max(0, t / Math.max(0.5, dur * 0.85)));
 }
 
-// خط متدرّج العرض: بنقسمه ٥ حتت وكل حتة path واحد (بدل stroke لكل نقطة)
 function taper(ctx, pts, wMax, wMin, color, alpha) {
   const B = 4, n = pts.length - 1; if (n < 1) return;
   for (let b = 0; b < B; b++) {
@@ -57,7 +53,7 @@ function setup(ctx, lines, cx, y, size, lineH, font, unit, PAL) {
   ctx.font = font(size); ctx.direction = 'rtl';
   const ws = lines.map(l => ctx.measureText(l).width), total = ws.reduce((a, b) => a + b, 0) || 1, maxW = Math.max(...ws);
   const ly = i => y + size * lineH * (i + 0.5);
-  const k = `${W}x${H}|${lines.join('|')}|${size}|${cx}|${y}|${m.a},${m.e},${m.f}|${PAL.text.join()}`;
+  const k = JSON.stringify([W,H,lines,ws,ctx.font,size,lineH,unit,cx,y,m.a,m.b,m.c,m.d,m.e,m.f,PAL.text,PAL.glow,PAL.dark]);
   if (!L1 || L1.width !== W || L1.height !== H) { L1 = mk(W, H); L2 = mk(W, H); key1 = ''; }
   if (k !== key1) {
     const g = L1.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(m);
@@ -65,29 +61,70 @@ function setup(ctx, lines, cx, y, size, lineH, font, unit, PAL) {
     lines.forEach((l, i) => {
       const gr = g.createLinearGradient(0, ly(i) - size * 0.55, 0, ly(i) + size * 0.55);
       gr.addColorStop(0, PAL.text[0]); gr.addColorStop(0.45, PAL.text[1]); gr.addColorStop(0.75, PAL.text[2]); gr.addColorStop(1, PAL.text[3]);
-      g.shadowColor = rgba(PAL.glow, PAL.dark ? 0.35 : 0.9); g.shadowBlur = (PAL.dark ? 10 : 26) * unit; g.fillStyle = gr; g.fillText(l, cx, ly(i)); // الضل مرة واحدة وقت الكاش
+      g.shadowColor = rgba(PAL.glow, PAL.dark ? 0.35 : 0.9); g.shadowBlur = (PAL.dark ? 10 : 26) * unit; g.fillStyle = gr; g.fillText(l, cx, ly(i));
       g.shadowBlur = 0; g.lineWidth = Math.max(1, size * 0.016); g.strokeStyle = PAL.dark ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.45)'; g.strokeText(l, cx, ly(i));
     });
     key1 = k;
   }
-  // مساحة الكلام على الشاشة (بالبكسل الحقيقي)
   const p0 = m.transformPoint({ x: cx - maxW / 2 - size, y: y - size * 0.8 }), p1 = m.transformPoint({ x: cx + maxW / 2 + size, y: ly(lines.length - 1) + size * lineH * 0.8 });
   const bx = Math.max(0, Math.floor(Math.min(p0.x, p1.x))), by = Math.max(0, Math.floor(Math.min(p0.y, p1.y)));
   const box = { x: bx, y: by, w: Math.min(W - bx, Math.ceil(Math.abs(p1.x - p0.x))), h: Math.min(H - by, Math.ceil(Math.abs(p1.y - p0.y))) };
   const onText = q => { let r = q * total; for (let i = 0; i < lines.length; i++) { if (r <= ws[i] || i === lines.length - 1) return { x: cx + ws[i] / 2 - Math.min(ws[i], r), y: ly(i) }; r -= ws[i]; } return { x: cx, y: ly(0) }; };
-  // يرسم من الكلام الحتة [from..to] (بالعرض على السطور) بشفافية وتكبير بسيط
+  // ننسخ الجزء المكشوف بس. التحجيم بيحتفظ بمركز صندوق النص الأصلي.
   const reveal = (from, to, alpha = 1, grow = 0) => {
     if (to <= from || box.w < 2 || box.h < 2) return;
-    const g2 = L2.getContext('2d'); g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(box.x, box.y, box.w, box.h);
-    g2.save(); g2.setTransform(m); g2.beginPath(); let r = 0;
-    lines.forEach((l, i) => { const a = Math.max(0, Math.min(ws[i], from - r)), b = Math.max(0, Math.min(ws[i], to - r)); r += ws[i]; if (b > a) { const xr = cx + ws[i] / 2; const ext = (a <= 0 ? size * 0.4 : 0), ext2 = (b >= ws[i] ? size * 0.4 : 0); g2.rect(xr - b - ext2, ly(i) - size * lineH * 0.6, b - a + ext + ext2, size * lineH * 1.2); } });
-    g2.clip(); g2.setTransform(1, 0, 0, 1, 0, 0); g2.drawImage(L1, box.x, box.y, box.w, box.h, box.x, box.y, box.w, box.h); g2.restore();
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha;
-    if (grow) { const gx = box.w * grow, gy = box.h * grow; ctx.drawImage(L2, box.x, box.y, box.w, box.h, box.x - gx / 2, box.y - gy / 2, box.w + gx, box.h + gy); }
-    else ctx.drawImage(L2, box.x, box.y, box.w, box.h, box.x, box.y, box.w, box.h);
+    const direct = !grow && ctx.filter !== 'blur(0px)' && (!ctx.filter || ctx.filter === 'none') && (!ctx.shadowBlur && !ctx.shadowOffsetX && !ctx.shadowOffsetY && ctx.shadowColor === 'rgba(0, 0, 0, 0)');
+    const g = direct ? ctx : L2.getContext('2d');
+    g.save(); g.setTransform(m); g.beginPath();
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, r = 0;
+    lines.forEach((line, i) => {
+      const a = Math.max(0, from - r), b = Math.min(ws[i], to - r); r += ws[i];
+      if (b <= a) return;
+      const xr = cx + ws[i] / 2, x0 = xr - b - (b >= ws[i] ? size * 0.4 : 0), x1 = xr - a + (a <= 0 ? size * 0.4 : 0);
+      const dy = size * lineH * 0.6, y0 = ly(i) - dy, y1 = ly(i) + dy;
+      g.rect(x0, y0, x1 - x0, y1 - y0);
+      for (const x of [x0,x1]) for (const yy of [y0,y1]) {
+        const pt = m.transformPoint({x, y: yy});
+        left = Math.min(left,pt.x); right = Math.max(right,pt.x);
+        top = Math.min(top,pt.y); bottom = Math.max(bottom,pt.y);
+      }
+    });
+    const x = Math.max(box.x,Math.floor(left)-3), yy = Math.max(box.y,Math.floor(top)-3);
+    const w = Math.min(box.x+box.w,Math.ceil(right)+3)-x, h = Math.min(box.y+box.h,Math.ceil(bottom)+3)-yy;
+    if (!(w > 0 && h > 0)) { g.restore(); return; }
+    g.setTransform(1,0,0,1,0,0);
+    if (direct) g.globalAlpha = alpha;
+    else g.clearRect(x,yy,w,h);
+    g.clip(); g.drawImage(L1,x,yy,w,h,x,yy,w,h); g.restore();
+    if (direct) return;
+    ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = alpha;
+    ctx.drawImage(L2,x,yy,w,h,x+(x-box.x-box.w/2)*grow,yy+(yy-box.y-box.h/2)*grow,w*(1+grow),h*(1+grow));
     ctx.restore();
   };
   return { W, H, m, ws, total, maxW, ly, onText, reveal, box };
+}
+
+// حدود الدخان والشرار قبل تحويل إحداثياتها لدقة طبقة المؤثرات.
+function effectBounds(main, m, W, H, minY, maxY) {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  function include(x,y,r) {
+    left = Math.min(left,x-r); right = Math.max(right,x+r);
+    top = Math.min(top,y-r); bottom = Math.max(bottom,y+r);
+  }
+  function paste(op) {
+    if (left === Infinity) return;
+    const corners = [left,right].flatMap(x => [top,bottom].map(y => m.transformPoint({x,y})));
+    const xs = corners.map(p => p.x/2), ys = corners.map(p => p.y/2);
+    const x = Math.max(0,Math.floor(Math.min(...xs))-3), y = Math.max(minY,Math.floor(Math.min(...ys))-3);
+    const w = Math.min(FX.width,Math.ceil(Math.max(...xs))+3)-x, h = Math.min(maxY,Math.ceil(Math.max(...ys))+3)-y;
+    left = top = Infinity; right = bottom = -Infinity;
+    if (w <= 0 || h <= 0) return;
+    const scale = W / FX.width;
+    main.save(); main.setTransform(1,0,0,1,0,0); main.globalCompositeOperation = op;
+    main.drawImage(FX,x,y,w,h,x*scale,y*2,w*scale,h*2); main.restore();
+    const fx = FX.getContext('2d'); fx.save(); fx.setTransform(1,0,0,1,0,0); fx.clearRect(x,y,w,h); fx.restore();
+  }
+  return {include,paste};
 }
 
 export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, mode = 'light', opt = {}) {
@@ -102,9 +139,7 @@ export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, m
   let tEnd; { let lo = 0, hi = dur + 2; for (let n = 0; n < 16; n++) { const md = (lo + hi) / 2; if (pAt(md) >= 1) hi = md; else lo = md; } tEnd = hi; }
   const smoke = mode === 'smoke';
   const t0 = seg.wordTimes?.length ? seg.wordTimes[0] : 0.4, bottomY = S.ly(lines.length - 1);
-  // مكان الراس في أي وقت
   const head = smoke ? t => {
-    // التجوال: كل ما «يطير بعيد» يزيد، بيلف في مساحة أكبر من الشاشة ويبعد عن الكلام أكتر
     const VW = S.W / Math.abs(S.m.a || 1), VH = S.H / Math.abs(S.m.d || 1);
     const ax = S.maxW * 0.55 + (VW * 0.42 - S.maxW * 0.55) * ROAM, ay = size * 3 + (VH * 0.3 - size * 3) * ROAM;
     const wx = cx + Math.sin(t * 0.9 + 1.3) * ax + Math.sin(t * 2.3 + 0.4) * ax * 0.25;
@@ -117,23 +152,23 @@ export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, m
     const birth = sm(t / 0.5), bx = cx + S.maxW * 0.35, by = bottomY + size * 2.5;
     const x = wx * (1 - w) + lx * w, yy = wy * (1 - w) + lyy * w;
     return { x: bx + (x - bx) * birth, y: by + (yy - by) * birth };
-  } : t => { const h = S.onText(pAt(t)); return { x: h.x + Math.sin(t * 6.1) * 0.0, y: h.y }; };
+  } : t => S.onText(pAt(t));
   const fadeAll = smoke ? 1 - sm((age - tEnd - 1.6) / 1.2) : 1 - sm((age - tEnd) / 0.9);
   const P = puff(PAL.smoke[0]), P2 = puff(PAL.smoke[1]), G = glow(PAL.core, PAL.smoke[0]);
   const LIGHT = PAL.dark ? 'source-over' : 'lighter', SCREEN = PAL.dark ? 'source-over' : 'screen';
   const colAt = (k, t) => PAL.rainbow ? hueHex((t * 60 + k * 120) % 360) : mixHex(PAL.smoke[0], PAL.smoke[1], k);
-  // الدخان والشريط والشرار بيترسموا في طبقة بنص الدقة (أخف ٤ مرات) وبعدين بتتكبّر — النور الناعم مش محتاج دقة كاملة
   const HW = Math.ceil(S.W / 2), HH = Math.ceil(S.H / 2);
-  if (!FX || FX.width !== HW || FX.height !== HH) FX = mk(HW, HH);
-  const fx = FX.getContext('2d'); fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, 0, HW, HH);
-  fx.setTransform(S.m.a / 2, S.m.b / 2, S.m.c / 2, S.m.d / 2, S.m.e / 2, S.m.f / 2);
-  const main = ctx; ctx = fx; let fxUsed = false;
-  // الشريط اللي بيتلزق: حوالين الكلام بس (مش الشاشة كلها)
-  const q0 = S.m.transformPoint({ x: 0, y: y - size * (5 + 30 * ROAM) }), q1 = S.m.transformPoint({ x: 0, y: bottomY + size * (6 + 30 * ROAM) });
-  const BY0 = Math.max(0, Math.floor(Math.min(q0.y, q1.y) / 2)), BY1 = Math.min(HH, Math.ceil(Math.max(q0.y, q1.y) / 2));
-  const paste = op => { if (BY1 <= BY0) return; main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalCompositeOperation = op; main.drawImage(FX, 0, BY0, HW, BY1 - BY0, 0, BY0 * 2, S.W, (BY1 - BY0) * 2); main.restore(); };
-  // 🌫️ دخان (صور جاهزة)
-  if (fadeAll > 0 && age > 0) { fxUsed = true;
+  const main = ctx;
+  let fx, bounds;
+  const active = fadeAll > 0 && age > 0;
+  if (active) {
+    if (!FX || FX.width !== HW || FX.height !== HH) FX = mk(HW, HH);
+    fx = FX.getContext('2d'); fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, 0, HW, HH);
+    fx.setTransform(S.m.a / 2, S.m.b / 2, S.m.c / 2, S.m.d / 2, S.m.e / 2, S.m.f / 2);
+    const q0 = S.m.transformPoint({ x: 0, y: y - size * (5 + 30 * ROAM) }), q1 = S.m.transformPoint({ x: 0, y: bottomY + size * (6 + 30 * ROAM) });
+    const BY0 = Math.max(0, Math.floor(Math.min(q0.y, q1.y) / 2)), BY1 = Math.min(HH, Math.ceil(Math.max(q0.y, q1.y) / 2));
+    bounds = effectBounds(main,S.m,S.W,S.H,BY0,BY1);
+    ctx = fx;
     ctx.globalCompositeOperation = SCREEN;
     const N = smoke ? Math.round(26 + 10 * ROAM) : 10;
     for (let s = 0; s < N; s++) {
@@ -141,19 +176,16 @@ export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, m
       const h = head(tb), R = (smoke ? 10 + dt * 40 : 8 + dt * 22) * unit * SZ;
       const px = h.x + (rr(s + 1) - 0.5) * dt * 50 * unit, py = h.y - dt * 25 * unit;
       ctx.globalAlpha = (smoke ? 0.16 : 0.1) * (PAL.dark ? 1.6 : 1) * (1 - dt / (N * 0.11)) * fadeAll; if (ctx.globalAlpha <= 0) continue;
+      bounds.include(px,py,R);
       ctx.drawImage(PAL.rainbow ? puff(hueHex(tb * 60 + s * 40)) : (s % 2 ? P2 : P), px - R, py - R, R * 2, R * 2);
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    ctx = main; bounds.paste(SCREEN);
   }
-  // الدخان (تحت الكلام) يتلزق على الشاشة
-  ctx = main;
-  if (fxUsed) { paste(SCREEN); fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, BY0, HW, BY1 - BY0); fx.setTransform(S.m.a / 2, S.m.b / 2, S.m.c / 2, S.m.d / 2, S.m.e / 2, S.m.f / 2); fxUsed = false; }
-  // الكلام: اللي اتكتب واضح، وآخر حتة طالعة (شفافة ومكبّرة سنة = إحساس إنها بتتشكّل)
   const p = pAt(age - (smoke ? 0.12 : 0)), rev = p * S.total, soft = size * (smoke ? 1.6 : 0.8);
   S.reveal(0, Math.max(0, rev - soft));
   if (rev > 0) { S.reveal(Math.max(0, rev - soft), rev, 0.55); if (smoke) S.reveal(Math.max(0, rev - soft * 0.5), rev, 0.35, 0.03); }
-  // لمعة بعد ما يكمل (على مساحة الكلام بس)
-  if (p >= 1 && age > tEnd + 0.4) {
+  if (p >= 1 && age > tEnd + 0.4 && S.box.w > 0 && S.box.h > 0) {
     const T = ((age - tEnd) % 4.5) / 4.5, b = S.box, bx = b.x + b.w * (1.2 - T * 1.4);
     const g2 = L2.getContext('2d'); g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(b.x, b.y, b.w, b.h);
     g2.drawImage(L1, b.x, b.y, b.w, b.h, b.x, b.y, b.w, b.h);
@@ -163,21 +195,28 @@ export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, m
     g2.fillStyle = sg; g2.fillRect(b.x, b.y, b.w, b.h); g2.globalCompositeOperation = 'source-over';
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(L2, b.x, b.y, b.w, b.h, b.x, b.y, b.w, b.h); ctx.restore();
   }
-  // 💫 الذيل/الشريط + شرار + راس (في الطبقة الخفيفة)
-  if (fadeAll > 0 && age > 0) { ctx = fx; fxUsed = true;
+  if (active) {
+    ctx = fx;
     ctx.globalCompositeOperation = LIGHT; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const tl = Math.min(age, smoke ? age : tEnd);
     const strands = smoke ? 3 : 1, L = smoke ? 1.1 + 0.7 * ROAM : 0.5, NP = smoke ? 40 : 18;
+    const path = Array.from({length:NP+1},(_,n) => {
+      const lag = n / NP * L, t = Math.max(0,tl-lag);
+      return {lag,t,h:head(t)};
+    });
     for (let j = 0; j < strands; j++) {
-      const pts = [];
-      for (let n = 0; n <= NP; n++) { const lag = n / NP * L, t = Math.max(0, tl - lag), h = head(t); const o = smoke ? Math.sin(lag * 9 + j * 2.1 + t * 3) * (4 + lag * 26) * unit * SZ : Math.sin(t * 7) * 14 * unit * (n / NP); pts.push({ x: h.x + o * 0.8, y: h.y + o - (smoke ? 0 : (n / NP) * 18 * unit) }); }
+      const pts = path.map(({lag,t,h},n) => {
+        const o = smoke ? Math.sin(lag * 9 + j * 2.1 + t * 3) * (4 + lag * 26) * unit * SZ : Math.sin(t * 7) * 14 * unit * (n / NP);
+        const x = h.x + o * 0.8, py = h.y + o - (smoke ? 0 : (n / NP) * 18 * unit);
+        bounds.include(x,py,Math.max(9*SZ,1.5)*unit);
+        return {x,y:py};
+      });
       const mainS = j === 0;
       const sc = colAt(j / 2, tl);
-      if (j === 0) taper(ctx, pts, 18 * unit * SZ, 3 * unit, colAt(0, tl), 0.14 * fadeAll);   // هالة
+      if (j === 0) taper(ctx, pts, 18 * unit * SZ, 3 * unit, colAt(0, tl), 0.14 * fadeAll);
       taper(ctx, pts, (mainS ? 10 : 4) * unit * SZ, 1.5 * unit, sc, (mainS ? 0.8 : 0.45) * fadeAll);
-      if (mainS) taper(ctx, pts.slice(0, Math.ceil(NP * 0.55)), 3.5 * unit * SZ, 1 * unit, PAL.core, 0.9 * fadeAll); // قلب منوّر
+      if (mainS) taper(ctx, pts.slice(0, Math.ceil(NP * 0.55)), 3.5 * unit * SZ, 1 * unit, PAL.core, 0.9 * fadeAll);
     }
-    // شرار
     const NS = smoke ? 50 : 60;
     for (let s = 0; s < NS; s++) {
       const dt = (s / NS) * 1.3, tb = age - dt; if (tb < 0 || (!smoke && tb > tEnd)) continue;
@@ -185,13 +224,14 @@ export function drawGoldWrite(ctx, lines, cx, y, size, lineH, seg, font, unit, m
       const px = h.x + Math.cos(a) * v * dt, py = h.y + Math.sin(a) * v * dt + 18 * unit * dt * dt;
       const al = Math.max(0, 1 - dt / 1.3) * fadeAll, rad = (1.2 + rr(s + 2) * 2.4) * unit;
       ctx.fillStyle = rr(s + 4) > 0.6 ? rgba(PAL.core, al) : rgba(colAt(rr(s + 5), tb), al);
+      bounds.include(px,py,rad/2);
       ctx.fillRect(px - rad / 2, py - rad / 2, rad, rad);
     }
     const hd = head(tl), R = size * (smoke ? 0.5 : 0.55) * Math.sqrt(SZ);
+    bounds.include(hd.x,hd.y,R);
     ctx.globalAlpha = fadeAll; ctx.drawImage(G, hd.x - R, hd.y - R, R * 2, R * 2); ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    ctx = main;
+    ctx = main; bounds.paste(LIGHT);
   }
-  if (fxUsed) paste(LIGHT);
   ctx.restore();
 }
