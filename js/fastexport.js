@@ -293,7 +293,7 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
       stats.backgroundMs += performance.now() - mark;
       mark = performance.now();
       if (style.light) { if (style.loop) drawLightLoop(ctx, W, H, style, t, D); else drawLight(ctx, W, H, style, t); }
-      const hookTop = fr?.seg.kind === 'bumper';
+      const hookTop = fr?.seg.kind === 'bumper' || !!fr?.seg.hookLead;
       if (style.hook && !style.loop && !hookTop) drawHook(ctx, W, H, style, t);
       ctx.drawImage(ov, 0, 0);
       if (style.hook && !style.loop && hookTop) drawHook(ctx, W, H, style, t);

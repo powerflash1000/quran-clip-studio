@@ -3,6 +3,9 @@
 // كله مرسوم بالكود ومتحرك، ومقاسه قريب من الحقيقي على الموبايل (ده اللي بيخدع العين).
 // 💡 نملة/نحلة/عنكبوت: ممكن تربطها بسورة النمل/النحل/العنكبوت.
 
+import { ILLUSIONS, ILLUSION_SECS, isIllusion, drawIllusion } from './illusions.js';
+export { ILLUSION_SECS, isIllusion };
+
 export const HOOKS = {
   '': 'من غير هوك',
   ants: '🐜 نمل بيعدّي الشاشة (من تحت يمين لفوق شمال)',
@@ -16,6 +19,7 @@ export const HOOKS = {
   fly: '🪰 دبانة بتنزل وتفرك إيديها وتطير',
   snail: '🐌 حلزونة ماشية وسايبة أثر لامع',
   crack: '💥 شرخ في الشاشة',
+  ...ILLUSIONS, // 👁️ خدع بصرية (الشاشة كلها، قبل الكلام)
 };
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -347,7 +351,7 @@ function darkBehind(g, W, H) {
   lumMemo = { t: now, v };
   return v;
 }
-export function hookSecs(style) { return Math.max(1, Math.min(8, Number(style?.hookSecs) || 3)); }
+export function hookSecs(style) { const il = isIllusion(style?.hook); return Math.max(1, Math.min(il ? 15 : 8, Number(style?.hookSecs) || (il ? ILLUSION_SECS[style.hook] : 3))); }
 
 export function drawHook(g, W, H, style, t) {
   const kind = style?.hook === 'burn' ? 'fog' : style?.hook; // «ركن بيتحرق» اتشال: اللي كان مختاره بياخد الإزاز المغبّش
@@ -358,6 +362,12 @@ export function drawHook(g, W, H, style, t) {
   const u = Math.min(W, H) * clamp((Number(style.hookScale) || 100) / 100, 0.4, 3);
   const keep = kind === 'fog' || kind === 'crack';
   const alpha = keep ? 1 - ease(clamp((t - secs + 0.35) / 0.35)) : 1 - ease(clamp((t - secs + 0.5) / 0.5));
+  // 👁️ خدعة بصرية: بتملا الشاشة (ظهور ربع ثانية واختفاء نص ثانية)
+  if (isIllusion(kind)) {
+    g.save(); g.globalAlpha = Math.min(ease(clamp(t / 0.25)), 1 - ease(clamp((t - secs + 0.5) / 0.5)));
+    drawIllusion(g, W, H, kind, t, secs);
+    g.restore(); return;
+  }
   g.save(); g.globalAlpha = alpha;
   // الخلفية غامقة؟ (بناخد عينة صغيرة من نص الشاشة)
   LIGHT_HALO = darkBehind(g, W, H);
@@ -396,9 +406,9 @@ export function drawHook(g, W, H, style, t) {
 }
 
 // 🖼️ للبوست/الصورة المصغّرة: لقطة ثابتة من الهوك في أحلى لحظة (النمل في نص الطريق، الحرق كامل، الشرخ ظاهر)
-const STILL_T = { ants: 1.5, ant1: 1.3, bee: 2.2, ladybug: 2.2, spider: 2.0, hair: 1, drops: 1.6, fog: 2.4, fly: 1.6, snail: 2.2, crack: 1.2 };
+const STILL_T = { ill_lilac: 2, ill_spiral: 2, ill_grid: 2, ill_drift: 1, ill_circles: 1.5, ill_lines: 1.5, ill_cafe: 1.5, ill_after: 2, ants: 1.5, ant1: 1.3, bee: 2.2, ladybug: 2.2, spider: 2.0, hair: 1, drops: 1.6, fog: 2.4, fly: 1.6, snail: 2.2, crack: 1.2 };
 export function drawHookStill(g, W, H, kind, scale = 100) {
   if (kind === 'burn') kind = 'fog';
   if (!kind || !HOOKS[kind]) return;
-  drawHook(g, W, H, { hook: kind, hookSecs: 3, hookScale: scale }, STILL_T[kind] ?? 1.5);
+  drawHook(g, W, H, { hook: kind, hookSecs: isIllusion(kind) ? ILLUSION_SECS[kind] : 3, hookScale: scale }, STILL_T[kind] ?? 1.5);
 }
