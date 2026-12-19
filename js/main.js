@@ -3691,6 +3691,8 @@ function setupStyle() {
       if (k === 'goldWrite') document.querySelectorAll('.when-gold').forEach(e => { e.hidden = !v; });
       if (['depth3d', 'popout'].includes(k)) { syncDepthUI(); if (v) kickDepth(); }
       if (k === 'velvet' || VEL_KEYS.includes(k) || (k === 'aspect' && state.style.velvet)) applyVelvet(k === 'velvet', k);
+      if (k === 'aspect') setupPlayerTpls(); // الصور الصغيرة للقوالب: طولي أو عريض
+      if (k === 'aspect' && state.style.tplIdx != null && state.style.textZone === 'box') applyPlayerTpl(state.style.tplIdx); // 📺 قالب قطيفة: النسخة الطولية/العريضة على حسب المقاس
       if (k === 'player') { document.querySelectorAll('.when-player').forEach(e => { e.hidden = !v; }); if (v) scheduleDuration(); }
       if (k === 'textZone' && v === 'auto' && !state.style.textInk) { state.style.textInk = 'auto'; $('#textInk').value = 'auto'; }
       if (k === 'bgSwitch') { $('#bgEvery-wrap').hidden = v === 'ayah'; $('#bgEvery-lbl').textContent = v === 'custom' ? 'المدة الافتراضية (ث)' : 'كل (ث)'; }
@@ -3929,6 +3931,7 @@ async function renderSavedBgs() {
 
 // append = true: ضيفها جنب الخلفيات الموجودة بدل ما تستبدلهم
 function setMedia(file, append = false, secs = null) {
+  if (state.style) state.style.tplIdx = null; // خلفية تانية: مش قالب قطيفة
   const item = makeMediaItem(file);
   if (secs != null) item.secs = secs;
   if (append && state.mediaList.length) state.mediaList.push(item);
@@ -8473,7 +8476,8 @@ function setupPaperGallery() {
     const f = b.dataset.paper, name = PAPER_PHOTOS.find(p => p[0] === f)?.[1] || 'ورقة';
     status(`⏳ بيحمّل «${name}»…`);
     try {
-      const blob = await (await fetch(`assets/papers/${f}.jpg`)).blob();
+      const wide = state.style.aspect === '16:9'; // 📺 كل ورقة ليها نسخة عريضة 16:9 (wNN-…)
+      const blob = await (await fetch(`assets/papers/${wide ? 'w' : ''}${f}.jpg`)).blob();
       setMedia(new File([blob], `ورقة-${f}.jpg`, { type: 'image/jpeg' }));
       // الورق مايتغمّقش (الحبر غامق)، والخلفية بتبقى صورة
       state.style.dim = 0; if ($('#dim')) $('#dim').value = 0;
@@ -8522,23 +8526,54 @@ const PLAYER_TPLS = [
   ['لافندر', 'cream', '038', 60], ['ورد بمبي', 'glass', '020', 60], ['أقحوان', 'cream', '040', 60], ['ليل كحلي', 'dark', '013', 60],
   ['شمعة دافية', 'gold', '016', 64], ['ليل دهبي', 'gold', ['#0e1420', '#2a2f45'], 58], ['فجر هادي', 'glass', ['#f3e7d9', '#c9d6e3'], 58],
 ];
+// 📺 نسخ عريضة 16:9 من قوالب القطيفة (Higgsfield، كارت عريض فاضي): لما المقاس 16:9 القالب بياخد النسخة العريضة ومكان الكلام بتاعها
+const VELVET_WIDE = {
+  '01': [{ x0: 0.24, y0: 0.25, x1: 0.76, y1: 0.75 }],
+  '02': [{ x0: 0.24, y0: 0.36, x1: 0.76, y1: 0.8 }],
+  '03': [{ x0: 0.26, y0: 0.4, x1: 0.74, y1: 0.84 }, 'light'],
+  '04': [{ x0: 0.33, y0: 0.24, x1: 0.67, y1: 0.6 }],
+  '05': [{ x0: 0.22, y0: 0.3, x1: 0.78, y1: 0.72 }],
+  '06': [{ x0: 0.24, y0: 0.26, x1: 0.76, y1: 0.74 }],
+  '07': [{ x0: 0.24, y0: 0.28, x1: 0.74, y1: 0.72 }],
+  '08': [{ x0: 0.24, y0: 0.26, x1: 0.76, y1: 0.74 }],
+  '09': [{ x0: 0.3, y0: 0.3, x1: 0.68, y1: 0.7 }],
+  '10': [{ x0: 0.34, y0: 0.33, x1: 0.64, y1: 0.67 }],
+  '11': [{ x0: 0.17, y0: 0.32, x1: 0.81, y1: 0.68 }],
+  '12': [{ x0: 0.26, y0: 0.36, x1: 0.74, y1: 0.78 }],
+  '13': [{ x0: 0.22, y0: 0.3, x1: 0.7, y1: 0.74 }],
+  '14': [{ x0: 0.24, y0: 0.3, x1: 0.76, y1: 0.66 }],
+  '15': [{ x0: 0.26, y0: 0.26, x1: 0.74, y1: 0.74 }],
+  '16': [{ x0: 0.15, y0: 0.1, x1: 0.85, y1: 0.48 }],
+  '17': [{ x0: 0.26, y0: 0.14, x1: 0.84, y1: 0.58 }, 'light'],
+  '18': [{ x0: 0.12, y0: 0.08, x1: 0.88, y1: 0.48 }],
+  '19': [{ x0: 0.2, y0: 0.08, x1: 0.8, y1: 0.44 }],
+  '20': [{ x0: 0.2, y0: 0.14, x1: 0.74, y1: 0.55 }],
+};
+const wideOf = bg => (typeof bg === 'string' && /^assets\/velvetbg\/\d\d$/.test(bg) && VELVET_WIDE[bg.slice(-2)]) || null;
 const TONE_SWATCH = { glass: 'rgba(255,255,255,.75)', dark: 'rgba(12,14,18,.7)', cream: '#faf3e5', gold: 'rgba(14,12,8,.75)', felt: '#f2eee9' };
 function setupPlayerTpls() {
   const box = $('#pl-tpls'); if (!box) return;
   const src = bg => (bg.includes('/') ? bg : `assets/handpapers/${bg}`);
-  box.innerHTML = PLAYER_TPLS.map(([name, tone, bg], i) => `<button type="button" data-pt="${i}" title="${name}" style="${Array.isArray(bg) ? `background-image:linear-gradient(${bg[0]},${bg[1]})` : `background-image:url(${src(bg)}.thumb.jpg)`}">${tone ? `<i style="background:${TONE_SWATCH[tone]}"></i>` : ''}<span>${name}</span></button>`).join('');
+  box.innerHTML = PLAYER_TPLS.map(([name, tone, bg], i) => `<button type="button" data-pt="${i}" title="${name}" style="${Array.isArray(bg) ? `background-image:linear-gradient(${bg[0]},${bg[1]})` : `background-image:url(${state.style.aspect === '16:9' && wideOf(bg) ? bg.replace(/(\d\d)$/, 'w$1') : src(bg)}.thumb.jpg)`}">${tone ? `<i style="background:${TONE_SWATCH[tone]}"></i>` : ''}<span>${name}</span></button>`).join('');
   box.onclick = async e => {
     const b = e.target.closest('[data-pt]'); if (!b) return;
-    const [name, tone, bg, y, zbox, ink] = PLAYER_TPLS[+b.dataset.pt];
+    applyPlayerTpl(+b.dataset.pt);
+  };
+}
+async function applyPlayerTpl(i) {
+    const src = bg => (bg.includes('/') ? bg : `assets/handpapers/${bg}`);
+    let [name, tone, bg, y, zbox, ink] = PLAYER_TPLS[i];
+    const W = state.style.aspect === '16:9' && wideOf(bg);
+    if (W) { bg = bg.replace(/(\d\d)$/, 'w$1'); [zbox, ink] = W; name += ' 📺'; }
     try {
       if (Array.isArray(bg)) Object.assign(state.style, { bgType: 'gradient', color1: bg[0], color2: bg[1] });
       else { status(`⏳ بيحمّل خلفية «${name}»…`); const blob = await (await fetch(`${src(bg)}.jpg`)).blob(); setMedia(new File([blob], `${name}.jpg`, { type: 'image/jpeg' })); }
       if (zbox) Object.assign(state.style, { player: '', textZone: 'box', zoneBox: zbox, textInk: '', ...(ink === 'light' ? { textColor: '#fff7ec', subColor: '#f2e6d8', accent: '#f3d9a4' } : { textColor: '#2b211a', subColor: '#4d4036', accent: '#8a6a3a' }), textFx: '', dim: 0, handSheet: '', velvet: false, ...(zbox.y1 - zbox.y0 < 0.15 ? { showLabel: false, showFooter: false } : {}) });
       else Object.assign(state.style, { player: tone, playerY: y, dim: tone === 'dark' || tone === 'gold' ? 0.15 : 0, handSheet: '', ...(state.style.textZone === 'box' ? { textZone: '' } : {}) });
+      state.style.tplIdx = wideOf(PLAYER_TPLS[i][2]) ? i : null; // عشان لو المقاس اتغيّر بعدين القالب يتبدّل لنسخته
       applyStyleToInputs(); persist(); scheduleDuration(); refreshPreview();
       status(`✅ «${name}» اتطبّق: كارت المشغّل + الخلفية. تقدر تغيّر الخلفية من «الخلفية» بأي صورة أو فيديو، أو تقفل الكارت من «🎵 كارت المشغّل».`);
     } catch (err) { status('❌ ' + (err.message || err)); }
-  };
 }
 
 function setupHandPapers() {
