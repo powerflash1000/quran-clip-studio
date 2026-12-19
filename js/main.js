@@ -49,7 +49,7 @@ import { youtubeChapters } from './chapters.js';
 import { ZONES, INKS, ZONE_EVENTS } from './zone.js';
 import { FRAMES, KEN_BURNS, PATTERNS } from './frame.js';
 import { MASKS, MASK_BGS, MASK_EDGES, maskPng } from './masks.js';
-import { HOOKS, drawHook, hookSecs, drawHookStill, isIllusion, ILLUSION_SECS } from './hooks.js';
+import { HOOKS, drawHook, hookSecs, drawHookStill, isIllusion, isPsy, hookIsLead, hookDefaultSecs } from './hooks.js';
 import * as ZS from './zsounds.js';
 import * as MQ from './mp3quran.js';
 import { openWordFix, estimateWords } from './wordfix.js';
@@ -320,7 +320,7 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
     if (st.bumper === 'outro' || st.bumper === 'both') segs.push({ kind: 'bumper', which: 'outro', text: (st.outroText || '').trim() || 'تابعنا لمزيد من التلاوات', sub: name, label: '', footer: '', silence: secs });
   }
   // 👁️ هوك خدعة بصرية: بياخد الشاشة كلها، فبنحط قبل الفيديو مقدمة ساكتة بطوله (الكلام والتلاوة بيبدأوا بعدها)
-  if (isIllusion(st.hook) && !st.loop && segs.length) {
+  if (hookIsLead(st.hook) && !st.loop && segs.length) {
     segs.unshift({ kind: 'title', text: '', sub: '', label: '', footer: '', silence: hookSecs(st), noText: true, noGap: true, hookLead: true });
   }
 
@@ -562,7 +562,7 @@ function drawFrame(seg, analyser, t = null, idle = false) {
   BR.drawLight(ctx, W, H, st, t ?? 2);
   // 🐜 هوك أول الفيديو (تحت الكلام — عمره ما يغطي الآية): وقت التشغيل، أو لما تدوس «▶ جرّب الهوك»
   const ht = hookPrev ? (performance.now() - hookPrev) / 1000 : player && t != null ? t : null;
-  const hookTop = seg?.kind === 'bumper' || seg?.hookLead || (hookPrev && isIllusion(state.style.hook)); // المقدمة/الخدعة البصرية بتغطي الشاشة: الهوك فوقها
+  const hookTop = seg?.kind === 'bumper' || seg?.hookLead || (hookPrev && hookIsLead(state.style.hook)); // المقدمة/الخدعة البصرية بتغطي الشاشة: الهوك فوقها
   const doHook = () => { if (ht != null && (hookPrev || !st.loop)) drawHook(ctx, W, H, hookPrev ? state.style : st, ht); };
   if (!hookTop) doHook();
   if (idle) {
@@ -627,7 +627,7 @@ function setupHookPickers(onPost, onThumb) {
   // لو اتغيّر من «الشكل»: نحدّث اللي في التصدير
   for (const id of ['hook', 'hookScale']) $('#' + id).addEventListener('input', () => setHookPicker('export', state.style.hook, state.style.hookScale));
   // 👁️ الخدعة البصرية محتاجة وقت علشان تشتغل: المدة بتتحط لوحدها على المناسب ليها
-  $('#hook').addEventListener('input', () => { const k = state.style.hook; if (isIllusion(k)) { state.style.hookSecs = ILLUSION_SECS[k]; $('#hookSecs').value = ILLUSION_SECS[k]; persist(); } else if ((Number(state.style.hookSecs) || 3) > 8) { state.style.hookSecs = 3; $('#hookSecs').value = 3; persist(); } });
+  $('#hook').addEventListener('input', () => { const k = state.style.hook; state.style.hookSecs = hookDefaultSecs(k); $('#hookSecs').value = state.style.hookSecs; document.querySelectorAll('.when-hooktext').forEach(e => { e.hidden = !isPsy(k); }); persist(); });
 }
 
 let subPrev = 0, hookPrev = 0;
@@ -3594,7 +3594,7 @@ function setupPainting() {
 
 // ===== الشكل =====
 let syncInk = () => {}, ctInk = () => {};
-const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'handSheet', 'handSheetSize', 'handPace', 'player', 'playerY', 'playerLikes', 'plushColor', 'plushRim', 'goldWrite', 'smokePal', 'smokeSize', 'smokeRoam', 'depth3d', 'depthAmt', 'popout', 'popColor', 'popCut', 'velvet', 'vPile', 'vColor', 'vBg', 'vBgColor', 'vShape', 'vDeco', 'vDecoColor', 'vStitch', 'vSize', 'vY'];
+const STYLE_INPUTS = ['aspect', 'bgType', 'color1', 'color2', 'dim', 'textSize', 'labelScale', 'textColor', 'accent', 'subColor', 'gap', 'trimSilence', 'recFx', 'textFont', 'textFx', 'textAnim', 'textZone', 'textInk', 'safeUI', 'hideText', 'ayahLayout', 'script', 'countViz', 'countTheme', 'countRim', 'countAlpha', 'countTick', 'countSound', 'countNext', 'handleSize', 'handleOpacity', 'handleX', 'handleY', 'logoOn', 'logoPos', 'logoSize', 'logoOpacity', 'logoX', 'logoY', 'look', 'light', 'lightAmount', 'cardTrans', 'bumper', 'channelName', 'outroText', 'bumperSecs', 'subCard', 'subCardPos', 'shareCard', 'subCardWhen', 'subCardLead', 'wordMode', 'wordStyle', 'wordSync', 'keyGlow', 'handwrite', 'handFont', 'pen', 'inkColor', 'handInkwell', 'paper', 'intro', 'introSeconds', 'handle', 'handlePos', 'showLabel', 'showFooter', 'showTranslation', 'waveform', 'translation', 'bgSwitch', 'bgEvery', 'bgFade', 'frame', 'wall', 'pattern', 'kenBurns', 'loop', 'mask', 'maskBg', 'maskEdge', 'maskSize', 'hook', 'hookSecs', 'hookScale', 'hookText', 'handSheet', 'handSheetSize', 'handPace', 'player', 'playerY', 'playerLikes', 'plushColor', 'plushRim', 'goldWrite', 'smokePal', 'smokeSize', 'smokeRoam', 'depth3d', 'depthAmt', 'popout', 'popColor', 'popCut', 'velvet', 'vPile', 'vColor', 'vBg', 'vBgColor', 'vShape', 'vDeco', 'vDecoColor', 'vStitch', 'vSize', 'vY'];
 
 function applyStyleToInputs() {
   const st = state.style;
@@ -3612,6 +3612,7 @@ function applyStyleToInputs() {
   document.querySelectorAll('.when-gold').forEach(e => { e.hidden = !st.goldWrite; });
   if (typeof syncDepthUI === 'function') syncDepthUI();
   document.querySelectorAll('.when-velvet').forEach(e => { e.hidden = !st.velvet; });
+  document.querySelectorAll('.when-hooktext').forEach(e => { e.hidden = !isPsy(st.hook); });
   syncInk(st.countInk || '');
   updateBgVisibility();
   renderReciters();
