@@ -49,7 +49,7 @@ import { youtubeChapters } from './chapters.js';
 import { ZONES, INKS, ZONE_EVENTS } from './zone.js';
 import { FRAMES, KEN_BURNS, PATTERNS } from './frame.js';
 import { MASKS, MASK_BGS, MASK_EDGES, maskPng } from './masks.js';
-import { HOOKS, drawHook, hookSecs, drawHookStill } from './hooks.js';
+import { HOOKS, drawHook, hookSecs, drawHookStill, isIllusion, ILLUSION_SECS } from './hooks.js';
 import * as ZS from './zsounds.js';
 import * as MQ from './mp3quran.js';
 import { openWordFix, estimateWords } from './wordfix.js';
@@ -319,6 +319,10 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
     if (st.bumper === 'intro' || st.bumper === 'both') segs.unshift({ kind: 'bumper', which: 'intro', text: name, sub: '', label: '', footer: '', silence: secs, noGap: true });
     if (st.bumper === 'outro' || st.bumper === 'both') segs.push({ kind: 'bumper', which: 'outro', text: (st.outroText || '').trim() || 'تابعنا لمزيد من التلاوات', sub: name, label: '', footer: '', silence: secs });
   }
+  // 👁️ هوك خدعة بصرية: بياخد الشاشة كلها، فبنحط قبل الفيديو مقدمة ساكتة بطوله (الكلام والتلاوة بيبدأوا بعدها)
+  if (isIllusion(st.hook) && !st.loop && segs.length) {
+    segs.unshift({ kind: 'title', text: '', sub: '', label: '', footer: '', silence: hookSecs(st), noText: true, noGap: true, hookLead: true });
+  }
 
   if (series) {
     const badge = `الجزء ${Q.arabicNum(series.index)} من ${Q.arabicNum(series.total)}`;
@@ -558,7 +562,7 @@ function drawFrame(seg, analyser, t = null, idle = false) {
   BR.drawLight(ctx, W, H, st, t ?? 2);
   // 🐜 هوك أول الفيديو (تحت الكلام — عمره ما يغطي الآية): وقت التشغيل، أو لما تدوس «▶ جرّب الهوك»
   const ht = hookPrev ? (performance.now() - hookPrev) / 1000 : player && t != null ? t : null;
-  const hookTop = seg?.kind === 'bumper'; // المقدمة بتغطي الشاشة: الهوك فوقها
+  const hookTop = seg?.kind === 'bumper' || seg?.hookLead || (hookPrev && isIllusion(state.style.hook)); // المقدمة/الخدعة البصرية بتغطي الشاشة: الهوك فوقها
   const doHook = () => { if (ht != null && (hookPrev || !st.loop)) drawHook(ctx, W, H, hookPrev ? state.style : st, ht); };
   if (!hookTop) doHook();
   if (idle) {
@@ -622,6 +626,8 @@ function setupHookPickers(onPost, onThumb) {
   }
   // لو اتغيّر من «الشكل»: نحدّث اللي في التصدير
   for (const id of ['hook', 'hookScale']) $('#' + id).addEventListener('input', () => setHookPicker('export', state.style.hook, state.style.hookScale));
+  // 👁️ الخدعة البصرية محتاجة وقت علشان تشتغل: المدة بتتحط لوحدها على المناسب ليها
+  $('#hook').addEventListener('input', () => { const k = state.style.hook; if (isIllusion(k)) { state.style.hookSecs = ILLUSION_SECS[k]; $('#hookSecs').value = ILLUSION_SECS[k]; persist(); } else if ((Number(state.style.hookSecs) || 3) > 8) { state.style.hookSecs = 3; $('#hookSecs').value = 3; persist(); } });
 }
 
 let subPrev = 0, hookPrev = 0;
