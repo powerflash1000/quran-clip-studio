@@ -2,6 +2,7 @@
 // بيستخدم مفتاحه الخاص لو متحط، أو مفتاح Gemini بتاع مساعد الكتابة. الطلب بيروح لجوجل مباشرة.
 // للأدعية والأذكار والنص الخاص بس — القرآن بيفضل بأصوات القرّاء.
 import { getSettings } from './storage.js';
+import { applyLexicon } from './lexicon.js';
 import { retryFetch } from './llm.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -126,6 +127,7 @@ async function pickModels(k) {
 // تحويل نص لصوت؛ بيرجع Blob (wav)
 // extraStyle: أداء الصوت (المشاعر) بالإنجليزي — بيتضاف لطريقة القراءة اللي في الإعدادات
 export async function speak(text, voice = '', extraStyle = '') {
+  text = applyLexicon(text, getSettings().lexicon); // 📖 قاموس النطق (للصوت بس)
   const k = key();
   if (!k) throw new Error('حط مفتاح Gemini في ⚙️ الإعدادات ← 🔊 صوت Gemini (أو في مساعد الكتابة)');
   const s = getSettings();

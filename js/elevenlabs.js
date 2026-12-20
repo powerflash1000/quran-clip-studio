@@ -1,6 +1,7 @@
 // قراءة النص بصوتك عن طريق ElevenLabs (اختياري — محتاج مفتاح API ورقم الصوت في الإعدادات)
 // المفتاح بيتحفظ على جهازك بس، والطلب بيروح لـ ElevenLabs مباشرة (أو عن طريق الوسيط لو متضبط)
 import { getSettings } from './storage.js';
+import { applyLexicon } from './lexicon.js';
 import { emotion } from './emotions.js';
 
 const API = 'https://api.elevenlabs.io';
@@ -58,7 +59,9 @@ export async function listVoices() {
 // perf (أداء الصوت): { emotion, stability, style, speed }
 // المشاعر بتحتاج موديل معبّر (v4 أو v3 — بيفهموا تاجات زي [crying] و [whispers]) — فلو فيه مشاعر بنستخدمه للمقطع ده
 export async function speak(text, voiceId = '', perf = {}) {
-  const { elevenVoiceId, elevenModel } = getSettings();
+  const { elevenVoiceId, elevenModel, lexicon } = getSettings();
+  text = applyLexicon(text, lexicon); // 📖 قاموس النطق (للصوت بس)
+  if (perf.previousText) perf = { ...perf, previousText: applyLexicon(perf.previousText, lexicon), nextText: applyLexicon(perf.nextText || '', lexicon) };
   const em = emotion(perf.emotion);
   // تاجات مكتوبة جوه النص نفسه ([sighs] …) برضه محتاجة موديل معبّر، وإلا الموديل القديم هينطقها
   const tagsInText = /\[[a-z][a-z ,\-]*\]/i.test(text);
