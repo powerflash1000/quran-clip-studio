@@ -780,6 +780,37 @@ export async function pickKeywords(list) {
   return res;
 }
 
+// ===== 🔎 استخرج البرومبت من صورة (هندسة عكسية): وصف أمين للصورة زي ما هي — من غير ما نغيّر حاجة — مقسّم لأجزاء تعدّلها =====
+export const EXTRACT_PARTS = [['subject', '🎯 العنصر الأساسي'], ['setting', '🏞️ المكان والخلفية'], ['composition', '📐 التكوين والكادر'], ['camera', '🎥 الكاميرا والعدسة'], ['lighting', '💡 الإضاءة'], ['colors', '🎨 الألوان'], ['style', '🖌️ الستايل والخامة'], ['mood', '🌙 الإحساس'], ['details', '✨ تفاصيل صغيرة']];
+const EXTRACT_RULES = `You are an expert at reverse-engineering image prompts. Describe the attached image as a faithful text-to-image prompt that would recreate it as closely as possible: same subject, same composition and framing, same camera angle and lens feel, same lighting, same colour palette, same style/medium (photo, 3D render, illustration, painting…), same materials and textures, same mood.
+Rules: describe only what is actually visible — do not invent, improve or change anything. Be concrete (colours by name, positions like "lower-left third", lens like "35mm", light like "soft warm side light from the left").
+If the image contains any writing, letters, calligraphy, numbers or logos, do NOT transcribe them; describe that area as "a blank area" and end the prompt with "no text, no letters, no logos". Never name real brands or real people.
+Return JSON only: {"seen":"2 short Egyptian Arabic sentences describing the image","parts":{"subject":"…","setting":"…","composition":"…","camera":"…","lighting":"…","colors":"…","style":"…","mood":"…","details":"…"},"image":"the full English prompt, one paragraph, 60-120 words, built from the parts","negative":"short English negative prompt of things to avoid","video":"an 8-second English video prompt that keeps this exact scene and adds only subtle natural motion and a very slow camera move","aspect":"the image aspect ratio like 9:16, 16:9, 1:1 or 4:5"}`;
+export function extractInstruction() {
+  return `${EXTRACT_RULES.replace(/Return JSON only:[\s\S]*$/, '')}\nWrite: 1) the full prompt in one English paragraph, 2) the same prompt split into: subject / setting / composition / camera / lighting / colors / style / mood / details, 3) a negative prompt, 4) an 8-second video prompt for the same scene.`;
+}
+export async function extractPrompt({ data, mime = 'image/jpeg' }) {
+  const c = mediaConfig();
+  if (!c) throw new Error('محتاج مفتاح Gemini (مجاني) في ⚙️ الإعدادات — أو استخدم «📋 انسخ التعليمات» والصقها مع الصورة في Gemini أو ChatGPT');
+  let j;
+  try {
+    j = await geminiGenerate(c, { systemInstruction: { parts: [{ text: EXTRACT_RULES }] }, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mime, data } }, { text: 'Reverse-engineer the prompt of this image.' }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } });
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error('الطلب ماوصلش لجوجل (النت). جرّب تاني.');
+    throw e;
+  }
+  const out = parseJson((j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(''));
+  if (!out.image) throw new Error('مقدرتش أستخرج البرومبت من الصورة دي — جرّب تاني');
+  out.parts = out.parts || {};
+  return out;
+}
+// بيبني البرومبت تاني من الأجزاء بعد ما تعدّلها
+export function promptFromParts(parts, aspect = '') {
+  const order = EXTRACT_PARTS.map(p => p[0]);
+  const body = order.map(k => String(parts?.[k] || '').trim().replace(/[.\s]+$/, '')).filter(Boolean).map(x => x[0].toUpperCase() + x.slice(1)).join('. ');
+  return body ? `${body}.${aspect ? ` Aspect ratio ${aspect}.` : ''}` : '';
+}
+
 // ===== 🎨 معمل البرومبتات: «اعمل زي الصورة دي» جوه البرنامج (Gemini بيبص على الصورة) =====
 const REMIX_RULES = `You are a cinematic prompt writer for calm, distant, elegant scenes: darkness with a few warm lights, cold teal-blue against warm amber, mist/rain/snow, no people.
 Look at the image only for inspiration. Write a NEW original image prompt (not a copy) applying the requested changes, plus an 8-second video prompt with a very slow camera move and subtle motion.
