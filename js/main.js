@@ -4648,6 +4648,7 @@ function setupSettings() {
     $('#set-eleven-voice').value = s.elevenVoiceId;
     $('#set-eleven-model').innerHTML = EL.MODELS.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
     $('#set-eleven-model').value = s.elevenModel;
+    $('#set-lexicon').value = s.lexicon || '';
     $('#set-eleven-voices').hidden = true;
     $('#set-llm-provider').innerHTML = '<option value="">— مش مفعّل —</option>' + Object.entries(LLM.PROVIDERS).map(([id, p]) => `<option value="${id}">${p.name}</option>`).join('');
     $('#set-llm-provider').value = s.llmProvider || '';
@@ -4677,6 +4678,7 @@ function setupSettings() {
       elevenKey: $('#set-eleven-key').value.trim(),
       elevenVoiceId: $('#set-eleven-voice').value.trim(),
       elevenModel: $('#set-eleven-model').value,
+      lexicon: $('#set-lexicon').value,
       ...llmFields(),
       ...gttsFields(),
     });
