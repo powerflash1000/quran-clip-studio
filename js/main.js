@@ -1138,16 +1138,76 @@ function surahAlignRaw(b, buffer) {
 const cardUi = new Map(); // blockId -> تحديث خانات الكارت بعد ما التايم لاين يغيّر فيه
 let TL = null;
 function recCards() {
-  return state.blocks.map((b, i) => ({ b, i })).filter(({ b }) => b.type === 'quran' && b.rec && hadithAudio.get(b.id))
-    .map(({ b, i }) => ({ b, label: `${Q.arabicNum(i + 1)}. ${Q.surah(b.surah).ar} ${Q.arabicNum(b.from)}${b.to > b.from ? '–' + Q.arabicNum(b.to) : ''} — ${b.rec.name || 'ملف'}` }));
+  return state.blocks.map((b, i) => ({ b, i })).filter(({ b }) => hadithAudio.get(b.id)?.buffer && (b.type === 'quran' ? b.rec : b.audioMode !== 'none'))
+    .map(({ b, i }) => ({ b, label: b.type !== 'quran' ? `${Q.arabicNum(i + 1)}. ${b.audioOnly ? '🔊 صوت بس' : b.type === 'hadith' ? 'حديث' : b.label || b.cat || 'نص خاص'} — ${escapeHtml(String(b.text || hadithAudio.get(b.id).name || '').slice(0, 40))}` : `${Q.arabicNum(i + 1)}. ${Q.surah(b.surah).ar} ${Q.arabicNum(b.from)}${b.to > b.from ? '–' + Q.arabicNum(b.to) : ''} — ${b.rec.name || 'ملف'}` }));
+}
+// ✂️ تريم صوت الكروت التانية (دعاء/ذكر/حديث/صوت بس): الحتة بتتقص فعلًا وبتتحفظ في المكتبة، والملف الأصلي بيفضل زي ما هو.
+// au.full = الصوت قبل القص (عشان ترجع توسّع الحتة)، وb.trim = { src: رقم الأصلي في المكتبة, start, end }
+const recRange = b => {
+  if (b.type === 'quran') return b.rec;
+  const au = hadithAudio.get(b.id);
+  return au?.full && b.trim ? b.trim : { start: 0, end: (au?.full || au)?.buffer.duration || 0 };
+};
+const tlAudio = b => { const au = hadithAudio.get(b.id); return au ? (b.type !== 'quran' && au.full) || au : null; };
+// اللي بيتسمع لازم يطابق الـ buffer: الأصوات المولّدة بيتقص سكوتها بعد الفك، فملفها الأصلي متزحزح
+const fullOf = au => au.full || { buffer: au.buffer, url: ['ai', 'gtts'].includes(au.kind) ? URL.createObjectURL(bufferToWavBlob(au.buffer)) : au.url, name: au.name, pieces: null };
+function applyTrim(b, A, B, quiet) {
+  const au = hadithAudio.get(b.id);
+  if (!au?.buffer) return;
+  const full = fullOf(au), dur = full.buffer.duration;
+  if (!au.full) { full.pieces = b.pieces ? [...b.pieces] : null; full.piecesDur = b.piecesDur || dur; full.src = b.trim?.src || b.audioId || null; }
+  A = Math.max(0, A); B = Math.min(dur, B);
+  const buf = sliceBuffer(full.buffer, A, B), blob = bufferToWavBlob(buf);
+  if (au.url !== full.url) URL.revokeObjectURL(au.url);
+  hadithAudio.set(b.id, { ...au, buffer: buf, url: URL.createObjectURL(blob), full });
+  b.trim = { src: full.src, start: +A.toFixed(2), end: +B.toFixed(2) };
+  // كارت مجمّع: بداية كل سطر بتتحرّك مع القص
+  if (full.pieces) { const k = dur / full.piecesDur; b.pieces = full.pieces.map(t => Math.min(buf.duration, Math.max(0, t * k - A))); b.piecesDur = buf.duration; }
+  if (b.audioOnly || b.secondsManual) b.seconds = Math.round(buf.duration * 2) / 2;
+  persist(); renderBlocks(); refreshPublish(true);
+  if (quiet) return;
+  status(`✂️ اتقصّ: الكارت فيه الحتة من ${fmtT(A)} لـ ${fmtT(B)} بس (${fmtDur(buf.duration)}). الملف الأصلي لسه في 📚 المكتبة.`);
+  // نسخة من الحتة في المكتبة
+  const t = b.trim, gen = ['ai', 'gtts'].includes(au.kind);
+  (async () => {
+    savingClips++;
+    try {
+      const src = gen && t.src ? await AL.getClip(t.src) : null;
+      const id = await AL.addClip({
+        kind: gen ? au.kind : 'cut', name: `✂️ ${String(full.name || 'صوت').replace(/^✂️ /, '')} (${fmtT(A)} → ${fmtT(B)})`, text: b.text || '', dur: buf.duration, blob,
+        voice: gen ? `trim:${Date.now()}` : '', ...(src?.perfKey || src?.voice?.includes('|') ? { perfKey: src.perfKey || src.voice } : {}),
+      });
+      if (id && b.trim === t && state.blocks.includes(b)) { b.audioId = id; delete b.srcClip; persist(); }
+    } finally { savingClips--; }
+  })();
+}
+// يفتح التريم على أي كارت (بعد الريفرش بنرجّع الصوت الأصلي من المكتبة عشان تقدر توسّع الحتة)
+async function openTrim(b) {
+  const au = hadithAudio.get(b.id);
+  if (!au) { status('الكارت ده مفيهوش صوت من ملف عشان يتقص.'); return; }
+  if (b.type !== 'quran' && b.trim?.src && !au.full) {
+    try {
+      const c = await AL.getClip(b.trim.src);
+      if (c) {
+        status('⏳ بيفتح الصوت الأصلي…');
+        const raw = await decode(await c.blob.arrayBuffer()), ai = c.kind === 'ai' || c.kind === 'gtts';
+        const buffer = ai ? trimSilence(raw) : raw;
+        if (hadithAudio.get(b.id) === au) au.full = { buffer, url: URL.createObjectURL(ai ? bufferToWavBlob(buffer) : c.blob), name: c.name, src: b.trim.src, pieces: null };
+        status('');
+      }
+    } catch { /* هنقص من الحتة الموجودة */ }
+  }
+  TL?.open(b.id);
 }
 function tlAlign(b) {
+  if (b.type !== 'quran') return null;
   const au = hadithAudio.get(b.id);
   if (!au || !(b.rec.whole && b.rec.wholeSurah === b.surah || wholeSurahFile(b, au.buffer))) return null;
   return surahAlign(b, au.buffer);
 }
 // الحتة [A,B] من الملف ← الكارت: بنعرف فيها أنهي آيات، والبداية والنهاية، وحدود الآيات
 function applyTimeRange(b, A, B, marks) {
+  if (b.type !== 'quran') return applyTrim(b, A, B);
   const au = hadithAudio.get(b.id);
   if (!au || !b.rec) return;
   if (marks) b.rec.marks = marks;
@@ -1201,6 +1261,16 @@ async function addTimeCard(b, A, B) {
   if (!au) return null;
   const nb = structuredClone(b);
   nb.id = uid();
+  if (b.type !== 'quran') {
+    const full = { ...fullOf(au) };
+    if (!au.full) Object.assign(full, { pieces: b.pieces ? [...b.pieces] : null, piecesDur: b.piecesDur || full.buffer.duration, src: b.trim?.src || b.audioId || null });
+    // روابط مستقلة: مسح كارت مايوقّفش صوت التاني
+    full.url = URL.createObjectURL(await (await fetch(full.url)).blob());
+    hadithAudio.set(nb.id, { ...au, url: full.url, buffer: full.buffer, full: { ...full } });
+    state.blocks.splice(state.blocks.indexOf(b) + 1, 0, nb);
+    applyTrim(nb, A, B);
+    return nb;
+  }
   const blob = await (await fetch(au.url)).blob();
   setHadithAudio(nb, au.buffer, au.name, blob, au.kind);
   state.blocks.splice(state.blocks.indexOf(b) + 1, 0, nb);
@@ -1211,7 +1281,8 @@ async function addTimeCard(b, A, B) {
 function setupRecTimeline() {
   TL = setupTimeline({
     cards: recCards,
-    audio: b => hadithAudio.get(b.id) || null,
+    audio: tlAudio,
+    range: recRange,
     align: tlAlign,
     apply: applyTimeRange,
     add: addTimeCard,
@@ -1219,7 +1290,7 @@ function setupRecTimeline() {
     arabicNum: Q.arabicNum,
     surahName: b => Q.surah(b.surah).ar,
   });
-  $('#pv-tl').onclick = () => TL.toggle();
+  $('#pv-tl').onclick = () => { const b = $('#tl-panel').hidden && state.blocks[previewSegs[state.segIndex]?.bi]; if (b && hadithAudio.get(b.id)) openTrim(b); else TL.toggle(); };
 }
 
 // ===== 📥 قرّاء أكتر من mp3quran.net =====
@@ -1342,6 +1413,7 @@ function wireRecitation(li, b) {
     el('recBody').hidden = !has;
     f('recName').value = b.rec?.name || '';
     act('recClear').hidden = !b.rec;
+    act('recTrim').hidden = !has;
     // القسم بيظهر بس لما الكارت صوته من ملف (من «🎧 كلام من ملف صوت» أو «اقرا ورا الشيخ»)
     li.querySelector('.custom-rec').hidden = !b.rec;
     li.querySelector('.custom-rec summary').textContent = has
@@ -1482,7 +1554,7 @@ function wireRecitation(li, b) {
       b.rec.align = { surah: b.surah, dur: +buffer.duration.toFixed(2), starts, ends };
       b.rec.alignExact = true;
     }
-    libSave(b, 'upload', blob, buffer, fileName);
+    libSave(b, 'upload', blob, buffer, fileName, { surah: b.surah, recName: name, whole: true });
     li.querySelector('.custom-rec').hidden = false;
     // من غير أي اختيار من عندنا: الملف كله (٠ ← آخره)، وإنت تختار الحتة وتحفظها بـ «✅ طبّق على الكارت ده»
     b.rec.pending = true;
@@ -1492,18 +1564,20 @@ function wireRecitation(li, b) {
     status(`📥 اتحمّلت سورة ${Q.surah(b.surah).ar} كاملة (${fmtDur(buffer.duration)}) — مااخترتش أي حتة. من التايم لاين: حدد «من» و«إلى» (اسحب أو «⏱ ابدأ من هنا» / «⏱ لحد هنا»)، اسمعها، ودوس «✅ طبّق على الكارت ده».`, null, true);
   });
   act('recTl').onclick = () => TL?.open(b.id);
+  act('recTrim').onclick = () => TL?.open(b.id);
   act('qLib').onclick = () => openAudioLib(b, (kind, buffer, name, blob, clipId, msg) => {
     AL.getClip(clipId).then(c => {
       if (c?.kind === 'cut' && c.meta?.surah) {
         Object.assign(b, { surah: c.meta.surah, from: c.meta.from, to: c.meta.to || c.meta.from });
         applyCutToBlock(b, c, buffer);
       } else {
-        b.rec = { name: name || 'قارئ', file: name || 'ملف', start: 0, end: +buffer.duration.toFixed(2), marks: [] };
-        b.audioId = clipId;
+        libFileToQuran(b, c, buffer);
       }
       setHadithAudio(b, buffer, name || 'ملف', blob, 'upload');
+      if (b.rec.pending) { try { surahAlign(b, buffer); } catch { /* علامات بس */ } }
       renderBlocks(); persist(); refreshPreview();
-      status(msg || '✅ اتحط الصوت من المكتبة');
+      if (c?.kind !== 'cut') { TL?.open(b.id); status('📚 اتحط الملف من المكتبة — حدد الحتة من التايم لاين (تحت المعاينة) ودوس «✅ طبّق على الكارت ده».', null, true); }
+      else status(msg || '✅ اتحط الصوت من المكتبة');
     });
   });
   act('recMarksClear').onclick = () => { if (!b.rec) return; b.rec.marks = []; delete b.rec.bas; changed(); };
@@ -2137,6 +2211,7 @@ function hadithBlockEl(b, i) {
     el('audio-preview').hidden = !au?.url;
     el('audioTools').hidden = !au;
     act('regen').hidden = !['ai', 'gtts'].includes(au?.kind);
+    if (act('trim')) { act('trim').hidden = !au?.buffer; act('trim').onclick = () => openTrim(b); }
     if (act('wordFix')) act('wordFix').hidden = !au?.buffer; // ✏️ صلّح كلمة: مع أي صوت (مولّد أو مرفوع أو من المكتبة)
     if (act('toMyVoice')) act('toMyVoice').hidden = !au?.buffer || au.kind === 'ai'; // 🔄 حوّله لصوتي: صوت Gemini/مرفوع ← صوتك في ElevenLabs
     if (au?.url && el('audio-preview').src !== au.url) el('audio-preview').src = au.url;
@@ -2508,6 +2583,7 @@ function wireAudioControls(li, b, sync) {
     const au = hadithAudio.get(b.id);
     if (au?.url) URL.revokeObjectURL(au.url);
     hadithAudio.delete(b.id);
+    delete b.trim;
     delete b.audioId; // الصوت بيفضل في 📚 المكتبة لو احتجته تاني
     el('audio-preview').pause();
     el('audio-preview').removeAttribute('src');
@@ -2579,12 +2655,12 @@ function applyCutToBlock(b, c, buf) {
 
 let savingClips = 0;
 addEventListener('beforeunload', e => { if (savingClips > 0) { e.preventDefault(); e.returnValue = 'الصوت لسه بيتحفظ على جهازك — استنى ثانية قبل الريفرش'; } });
-async function libSave(b, kind, blob, buffer, name) {
+async function libSave(b, kind, blob, buffer, name, meta) {
   const big = blob.size > 5 * 1048576;
   if (big) status('💾 بيحفظ الملف على جهازك عشان يفضل بعد الريفرش… ماتعملش ريفرش دلوقتي');
   savingClips++;
   let id;
-  try { id = await AL.addClip({ name, kind, text: b.text || '', voice: '', dur: buffer.duration, blob }); } finally { savingClips--; }
+  try { id = await AL.addClip({ name, kind, text: b.text || '', voice: '', dur: buffer.duration, blob, ...(meta ? { meta } : {}) }); } finally { savingClips--; }
   if (!id) { status('⚠️ الملف ما اتحفظش على الجهاز (المساحة مليانة؟) — هيشتغل دلوقتي بس هيضيع لو عملت ريفرش. امسح أصوات قديمة من «📚 مكتبة الأصوات».', null, true); return; }
   b.audioId = id;
   persist();
@@ -2600,7 +2676,7 @@ async function restoreBlockAudio() {
     if (b.srcClip && !hadithAudio.has(b.id)) {
       try {
         const buf = await srcClipBuffer(b.srcClip);
-        if (buf) { setHadithAudio(b, buf, b.rec?.file || 'ملف', bufferToWavBlob(buf), 'upload'); n++; continue; }
+        if (buf) { const tr = b.trim; setHadithAudio(b, buf, b.rec?.file || 'ملف', bufferToWavBlob(buf), 'upload'); if (tr) applyTrim(b, tr.start, tr.end, true); n++; continue; }
       } catch { /* نكمل بالطريقة القديمة */ }
     }
     if ((!b.audioId && !(b.type === 'quran' && b.rec?.url)) || hadithAudio.has(b.id)) continue;
@@ -2627,7 +2703,10 @@ async function restoreBlockAudio() {
     if (!c) { if (b.type === 'quran' && b.rec) lost.push(`سورة ${Q.surah(b.surah).ar}${b.rec.name ? ' — ' + b.rec.name : ''}`); continue; }
     try {
       const buf = await decode(await c.blob.arrayBuffer());
-      setHadithAudio(b, c.kind === 'ai' || c.kind === 'gtts' ? trimSilence(buf) : buf, c.kind === 'gtts' ? 'Gemini' : c.kind === 'ai' ? 'ElevenLabs' : c.name, c.blob, c.kind);
+      const tr = b.trim;
+      setHadithAudio(b, c.kind === 'ai' || c.kind === 'gtts' ? trimSilence(buf) : buf, c.kind === 'gtts' ? 'Gemini' : c.kind === 'ai' ? 'ElevenLabs' : c.name, c.blob, c.kind === 'cut' ? 'upload' : c.kind);
+      // الحتة اتحفظت؟ خلاص. لسه الأصلي (الصفحة اتقفلت قبل الحفظ)؟ نقصّها تاني
+      if (tr && b.audioId === tr.src) applyTrim(b, tr.start, tr.end, true); else if (tr) b.trim = tr;
       n++;
     } catch { /* ملف بايظ */ }
   }
@@ -2657,6 +2736,7 @@ async function openAudioLib(b, useAudio) {
       li.innerHTML = `<button class="btn icon" type="button" data-a="play" title="اسمع">▶</button>
         <span class="pname"></span><span class="pinfo"></span>
         <button class="btn" type="button" data-a="use">${useAudio ? 'استخدمه' : '＋ كارت'}</button>
+        <button class="btn" type="button" data-a="cut" title="اختار حتة من الصوت ده بس (من هنا لهنا)">✂️ قص حتة</button>
         <button class="btn icon" type="button" data-a="del" title="امسحه من المكتبة">🗑</button>`;
       li.querySelector('.pname').textContent = `${c.key === key ? '✅ ' : ''}${KIND_ICON[c.kind] || ''}${c.voice && c.kind === 'gtts' ? ` (${c.voice})` : ''}`;
       li.querySelector('.pinfo').textContent = `${(c.text || c.name || '').slice(0, 70)}${(c.text || '').length > 70 ? '…' : ''} • ${fmtDur(c.dur || 0)} • ${((c.size || 0) / 1024).toFixed(0)} KB • ${new Date(c.date).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })}`;
@@ -2667,16 +2747,20 @@ async function openAudioLib(b, useAudio) {
         libPlayer = new Audio(URL.createObjectURL(full.blob));
         libPlayer.play().catch(() => {});
       };
-      li.querySelector('[data-a=use]').onclick = async () => {
+      const use = async cut => {
         const full = await AL.getClip(c.id);
         if (!full) return;
         const buf = await decode(await full.blob.arrayBuffer());
-        if (!useAudio) { libToNewCard(full, buf); dlg.close(); return; }
+        if (!useAudio) { const nb = libToNewCard(full, buf); dlg.close(); if (cut) openTrim(nb); return; }
         const ai = c.kind === 'ai' || c.kind === 'gtts';
-        useAudio(c.kind, ai ? trimSilence(buf) : buf, c.kind === 'gtts' ? 'Gemini' : c.kind === 'ai' ? 'ElevenLabs' : c.name, full.blob, c.id,
+        useAudio(c.kind === 'cut' && b.type !== 'quran' ? 'upload' : c.kind, ai ? trimSilence(buf) : buf, c.kind === 'gtts' ? 'Gemini' : c.kind === 'ai' ? 'ElevenLabs' : c.name, full.blob, c.id,
           `✅ اتحط الصوت من المكتبة${c.key !== key ? ' — ⚠️ النص بتاعه مختلف عن نص المقطع، اتأكد إنه مطابق' : ''}.`);
         dlg.close();
+        if (cut && b.type !== 'quran') openTrim(b);
+        else if (cut) setTimeout(() => openTrim(b), 400); // كارت الآيات بيتحدّث بعد ما الملف يتقري
       };
+      li.querySelector('[data-a=use]').onclick = () => use(false).catch(showError);
+      li.querySelector('[data-a=cut]').onclick = () => use(true).catch(showError);
       li.querySelector('[data-a=del]').onclick = async () => {
         if (!confirm('تمسح الصوت ده من المكتبة نهائيًا؟')) return;
         await AL.deleteClip(c.id);
@@ -2695,25 +2779,52 @@ async function openAudioLib(b, useAudio) {
 }
 
 // من المكتبة لكارت جديد: الحتة المقصوصة بترجع كارت آيات بنفس السورة والآيات؛ أي صوت تاني بيبقى كارت «صوت بس»
+// أنهي سورة في الملف ده؟ (من بيانات الحفظ، أو من اسم الملف: mp3quran-<رقم>-018.mp3 أو 018.mp3)
+function clipSurah(c) {
+  if (c?.meta?.surah) return c.meta.surah;
+  const m = /^(?:mp3quran-\d+-)?(\d{3})\.(?:mp3|m4a|wav|ogg)$/i.exec(String(c?.name || '').trim());
+  const n = m ? Number(m[1]) : 0;
+  return n >= 1 && n <= 114 ? n : 0;
+}
+// ملف كامل من المكتبة في كارت آيات: مانختارش حاجة من عندنا — «pending» لحد ما تحدد الحتة من التايم لاين
+function libFileToQuran(b, c, buf) {
+  const s = clipSurah(c);
+  if (s && s !== b.surah) Object.assign(b, { surah: s, from: 1, to: Math.min(3, Q.surah(s).count) });
+  if (s) delete b.part;
+  b.rec = { name: c.meta?.recName || (s ? 'قارئ' : c.name) || 'قارئ', file: c.name || 'ملف', start: 0, end: +buf.duration.toFixed(2), marks: [] };
+  b.audioId = c.id;
+  if (s || wholeSurahFile(b, buf)) Object.assign(b.rec, { whole: true, wholeSurah: b.surah, pending: true });
+}
 function libToNewCard(c, buf) {
   let b;
+  const sur = c.kind === 'upload' && clipSurah(c);
   if (c.kind === 'cut' && c.meta?.surah) {
     b = newQuranBlock(c.meta.surah, c.meta.from, c.meta.to || c.meta.from);
     applyCutToBlock(b, c, buf);
+  } else if (sur) {
+    b = newQuranBlock(sur, 1, Math.min(3, Q.surah(sur).count));
+    libFileToQuran(b, c, buf);
   } else {
     b = newCustomBlock();
     Object.assign(b, { text: '', label: '', ref: '', audioOnly: true, audioMode: 'upload', seconds: Math.round(buf.duration * 2) / 2, secondsManual: true, audioId: c.id });
   }
   setHadithAudio(b, buf, c.name || 'ملف', c.blob, c.kind === 'cut' ? 'upload' : c.kind);
+  if (b.rec?.pending) { try { surahAlign(b, buf); } catch { /* علامات بس */ } }
   state.blocks.push(b);
   persist(); renderBlocks(); refreshPublish(true); refreshPreview();
-  status(`✅ اتضاف كارت من المكتبة: ${c.name || ''}`);
+  // ملف طويل: غالبًا عايز حتة منه — نفتح التريم على طول بدل ما الملف كله يدخل الفيديو
+  if (sur || (c.kind === 'upload' && buf.duration > 90)) {
+    TL?.open(b.id);
+    status(`📚 اتضاف كارت من ${c.name || 'المكتبة'} — الملف ${fmtDur(buf.duration)}: حدد الحتة من التايم لاين (تحت المعاينة) ودوس «✅ طبّق على الكارت ده».`, null, true);
+  } else status(`✅ اتضاف كارت من المكتبة: ${c.name || ''}`);
+  return b;
 }
 
 // kind: 'ai' (ElevenLabs) أو 'gtts' (Gemini) أو 'record' أو 'upload' — عشان «ولّد تاني» يعرف يولّد بإيه
 function setHadithAudio(b, buffer, name, blob, kind = '') {
   const old = hadithAudio.get(b.id);
   if (old?.url) URL.revokeObjectURL(old.url);
+  delete b.trim; // صوت جديد: القص القديم مايخصّوش
   hadithAudio.set(b.id, { buffer, name, url: URL.createObjectURL(blob), kind });
 }
 
@@ -2878,6 +2989,7 @@ function zikrBlockEl(b, i) {
     el('audio-preview').hidden = !au?.url;
     el('audioTools').hidden = !au;
     act('regen').hidden = !['ai', 'gtts'].includes(au?.kind);
+    if (act('trim')) { act('trim').hidden = !au?.buffer; act('trim').onclick = () => openTrim(b); }
     if (act('wordFix')) act('wordFix').hidden = !au?.buffer; // ✏️ صلّح كلمة: مع أي صوت (مولّد أو مرفوع أو من المكتبة)
     if (act('toMyVoice')) act('toMyVoice').hidden = !au?.buffer || au.kind === 'ai'; // 🔄 حوّله لصوتي
     if (au?.url && el('audio-preview').src !== au.url) el('audio-preview').src = au.url;
@@ -8875,4 +8987,4 @@ async function init() {
 init().catch(showError);
 
 // للاختبار من الكونسول
-window.__qcs = { state, speech, buildProject, buildSegments, live, withProject, projectFromVideo, applyTimeRange, surahAlign };
+window.__qcs = { hadithAudio, openTrim, setHadithAudio, renderBlocks, state, speech, buildProject, buildSegments, live, withProject, projectFromVideo, applyTimeRange, surahAlign };

@@ -491,7 +491,11 @@ audio.full { width: 100%; margin: .4rem 0; }
 .pv-tools .btn { padding: .3rem .6rem; font-size: .88rem; }
 .pv-tools .btn.on { background: var(--accent, #1f6f5c); color: #fff; }
 /* 🎚️ تايم لاين التلاوة */
-.tl-panel { margin-top: 12px; }
+/* لوحة القص بتفتح فوق المعاينة: كانت تحتها في عمود مثبّت، فبتبقى برّه الشاشة ومابتبانش */
+.tl-panel { order: -1; scroll-margin-top: 124px; }
+@media (min-width: 960px) {
+  .preview-col:has(> .tl-panel:not([hidden])) { top: 122px; max-height: calc(100vh - 130px); overflow-y: auto; align-content: start; }
+}
 .tl-panel canvas { display: block; width: 100%; direction: ltr; border-radius: 8px; cursor: pointer; touch-action: none; }
 .tl-over { height: 56px; }
 .tl-detail { height: 120px; cursor: ew-resize; }

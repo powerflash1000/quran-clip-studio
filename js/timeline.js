@@ -66,7 +66,9 @@ export function setupTimeline(api) {
   const audio = new Audio();
   let drag0 = null, b = null, au = null, al = null, A = 0, B = 0, marks = [], view = [0, 1], drag = null, raf = 0;
   const css = n => getComputedStyle(document.body).getPropertyValue(n).trim();
-  const dirty = () => b?.rec && (Math.abs(A - (b.rec.start || 0)) > 0.04 || Math.abs(B - (b.rec.end || 0)) > 0.04);
+  // المدى المحفوظ على الكارت: كارت الآيات في b.rec، وأي كارت تاني (دعاء/حديث/صوت بس) في b.trim
+  const saved = () => api.range(b);
+  const dirty = () => { const r = b && saved(); return !!r && (Math.abs(A - (r.start || 0)) > 0.04 || Math.abs(B - (r.end || 0)) > 0.04); };
 
   const setView = () => {
     const pad = Math.max(1.5, (B - A) * 0.08);
@@ -85,9 +87,10 @@ export function setupTimeline(api) {
     if (!au) return;
     al = null;
     try { al = api.align(b); } catch { al = null; }
-    A = Math.max(0, Number(b.rec.start) || 0);
-    B = Math.min(au.buffer.duration, Number(b.rec.end) > A ? Number(b.rec.end) : au.buffer.duration);
-    marks = [...(b.rec.marks || [])];
+    const r0 = saved() || {};
+    A = Math.max(0, Number(r0.start) || 0);
+    B = Math.min(au.buffer.duration, Number(r0.end) > A ? Number(r0.end) : au.buffer.duration);
+    marks = [...(b.rec?.marks || [])];
     if (audio.src !== au.url) { const a0 = A; audio.src = au.url; audio.addEventListener('loadedmetadata', () => { audio.currentTime = a0; ui(); }, { once: true }); }
     setView();
     $('#tl-snap').disabled = !al;
@@ -102,7 +105,7 @@ export function setupTimeline(api) {
     if (al) {
       const r = rangeAyat(al, au.buffer.duration, A, B);
       txt = `${r.basmala ? 'البسملة + ' : ''}${r.from === r.to ? 'الآية ' + api.arabicNum(r.from) : `الآيات ${api.arabicNum(r.from)}–${api.arabicNum(r.to)}`} من سورة ${api.surahName(b)} · ${txt}`;
-    } else txt += ' · (الملف مش متقسّم آيات — هيتقسم حسب طول الآيات اللي في الكارت)';
+    } else if (b.type === 'quran') txt += ' · (الملف مش متقسّم آيات — هيتقسم حسب طول الآيات اللي في الكارت)';
     $('#tl-info').textContent = txt + (dirty() ? ' · ✏️ فيه تغيير لسه مش متطبّق' : '');
     $('#tl-apply').disabled = !dirty();
     draw();
@@ -285,7 +288,7 @@ export function setupTimeline(api) {
   // تغيير لسه ماتحفظش: مانضيّعوش من غير ما نسأل (تغيير الكارت، القفل، المعاينة، التصدير)
   const guard = () => {
     if (!b || !dirty()) return;
-    if (confirm(`فيه تغيير في التايم لاين لسه ماتحفظش على الكارت: من ${fmtT(A)} لـ ${fmtT(B)}.\n\nOK = احفظه على الكارت\nCancel = سيبه (يرجع للمحفوظ: من ${fmtT(b.rec.start || 0)} لـ ${fmtT(b.rec.end || 0)})`)) {
+    if (confirm(`فيه تغيير في التايم لاين لسه ماتحفظش على الكارت: من ${fmtT(A)} لـ ${fmtT(B)}.\n\nOK = احفظه على الكارت\nCancel = سيبه (يرجع للمحفوظ: من ${fmtT(saved()?.start || 0)} لـ ${fmtT(saved()?.end || 0)})`)) {
       api.apply(b, A, B);
     }
   };
@@ -298,7 +301,10 @@ export function setupTimeline(api) {
     $('#pv-tl')?.classList.toggle('on', on);
     if (!on) { audio.pause(); return; }
     load(id ?? api.current() ?? b?.id);
-    panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    // العمود المثبّت (شاشة واسعة) بيتلف لوحده؛ على الموبايل بنلف الصفحة نفسها
+    const col = panel.parentElement;
+    if (getComputedStyle(col).position === 'sticky') col.scrollTop = 0;
+    else panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
   return {
     open: id => toggle(true, id),
