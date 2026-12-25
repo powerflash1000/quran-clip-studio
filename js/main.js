@@ -4168,20 +4168,27 @@ function renderBgList() {
     };
     li.appendChild(th);
     const name = document.createElement('span');
-    name.className = 'grow';
+    name.className = 'bg-title';
     name.textContent = `${Q.arabicNum(i + 1)}. ${m.kind === 'video' ? '🎞️' : '🖼️'} ${m.file.name}`;
     name.title = `${m.file.name} (${(m.file.size / 1048576).toFixed(1)} MB)`;
-    li.appendChild(name);
-    const mk = (txt, title, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn icon'; b.textContent = txt; b.title = title; b.disabled = !!dis; b.onclick = fn; li.appendChild(b); };
+    // الاسم وتحته طول الفيديو ومواعيده، عشان الأزرار كلها تفضل جنب بعض في نفس السطر
+    const info = document.createElement('div');
+    info.className = 'grow bg-info';
+    info.appendChild(name);
+    li.appendChild(info);
+    const mk = (txt, title, fn, dis, to = li) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn icon'; b.textContent = txt; b.title = title; b.disabled = !!dis; b.onclick = fn; to.appendChild(b); };
     const swap = j => { [list[i], list[j]] = [list[j], list[i]]; state.media = list[0]; persistMedia(); renderBgList(); refreshPreview(); };
     const len = bgClipSecs(m);
     if (len) {
-      const l = document.createElement('span'); l.className = 'muted bg-len'; l.textContent = `⏱ ${fmtDur(len)}`; l.title = 'طول الفيديو ده'; li.appendChild(l);
-      if (list.length > 1) mk('↔', 'خلّي مدته بطول الفيديو نفسه', () => {
+      // خلفية واحدة: معلومة بس. أكتر من واحدة: دوسة عليها = مدتها بطول الفيديو نفسه
+      const l = document.createElement(list.length > 1 ? 'button' : 'span'); l.className = 'muted bg-len'; l.textContent = `⏱ ${fmtDur(len)}`;
+      l.title = list.length > 1 ? 'طول الفيديو ده — دوس تخلّي مدته بطوله' : 'طول الفيديو ده';
+      info.appendChild(l);
+      if (list.length > 1) { l.type = 'button'; l.onclick = () => {
         m.secs = Math.max(0.5, +len.toFixed(1));
         state.style.bgSwitch = 'custom'; $('#bgSwitch').value = 'custom'; $('#bgEvery-wrap').hidden = false; $('#bgEvery-lbl').textContent = 'المدة الافتراضية (ث)';
         persist(); persistMedia(); renderBgList(); refreshPreview();
-      });
+      }; }
     }
     mk('⭐', 'احفظها في «⭐ خلفياتي» عشان تستخدمها في أي فيديو بعد كده', () => saveBgToLibrary(m));
     if (list.length > 1) {
@@ -4200,21 +4207,25 @@ function renderBgList() {
         }
         persistMedia(); renderBgList(); refreshPreview();
       };
-      li.appendChild(inp);
-      const u = document.createElement('span'); u.className = 'muted'; u.textContent = 'ث'; li.appendChild(u);
+      const box = document.createElement('span'); box.className = 'bg-secbox'; li.appendChild(box);
+      box.appendChild(inp);
+      const u = document.createElement('span'); u.className = 'muted'; u.textContent = 'ث'; box.appendChild(u);
     }
     if (sched && list.length > 1) {
       const mine = sched.filter(c => c.k === i && c.to - c.from >= 0.5);
       const r = document.createElement('span');
       r.className = 'bg-when';
       r.textContent = mine.length ? mine.slice(0, 2).map(c => `${fmtDur(c.from)}–${fmtDur(c.to)}`).join('، ') + (mine.length > 2 ? '…' : '') : 'مش هتظهر';
-      li.appendChild(r);
+      info.appendChild(r);
     }
-    if (list.length > 2) mk('⤒', 'خليها الأولى', () => moveBg(i, 0), i === 0);
-    mk('▲', 'لفوق', () => swap(i - 1), i === 0);
-    mk('▼', 'لتحت', () => swap(i + 1), i === list.length - 1);
-    if (list.length > 2) mk('⤓', 'خليها الأخيرة', () => moveBg(i, list.length - 1), i === list.length - 1);
-    mk('✕', 'شيلها', () => { URL.revokeObjectURL(m.url); list.splice(i, 1); state.media = list[0] || null; persistMedia(); renderBgList(); refreshPreview(); });
+    const moves = document.createElement('span');
+    moves.className = 'bg-moves';
+    li.appendChild(moves);
+    if (list.length > 2) mk('⤒', 'خليها الأولى', () => moveBg(i, 0), i === 0, moves);
+    mk('▲', 'لفوق', () => swap(i - 1), i === 0, moves);
+    mk('▼', 'لتحت', () => swap(i + 1), i === list.length - 1, moves);
+    if (list.length > 2) mk('⤓', 'خليها الأخيرة', () => moveBg(i, list.length - 1), i === list.length - 1, moves);
+    mk('✕', 'شيلها', () => { URL.revokeObjectURL(m.url); list.splice(i, 1); state.media = list[0] || null; persistMedia(); renderBgList(); refreshPreview(); }, false, moves);
     ol.appendChild(li);
   });
 }

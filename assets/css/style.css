@@ -348,8 +348,15 @@ details.adv { border-top: 1px dashed var(--line); padding-top: .4rem; }
 .block-dur { font-size: .8rem; color: var(--muted); margin-inline-start: .4rem; white-space: nowrap; }
 .bg-item .bg-secs { width: 4.2rem; flex: none; margin: 0; padding: .2rem .3rem; }
 .bg-item { flex-wrap: wrap; }
-.bg-item .grow { min-width: 7rem; }
-.bg-len { flex: none; white-space: nowrap; }
+.bg-item { column-gap: .25rem; }
+.bg-item .bg-info { flex: 1 1 0; min-width: 7rem; display: flex; flex-wrap: wrap; align-items: center; column-gap: .4rem; }
+.bg-title { flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bg-item .btn.icon { min-width: 0; width: 30px; padding-inline: 0; flex: none; }
+.bg-item .bg-secs { width: 3.4rem; }
+.bg-len { border: 0; background: none; padding: 0; font: inherit; white-space: nowrap; }
+button.bg-len { cursor: pointer; text-decoration: underline dotted; }
+.bg-secbox { display: inline-flex; align-items: center; gap: .2rem; flex: none; }
+.bg-moves { display: inline-flex; gap: .2rem; flex: none; margin-inline-start: auto; }
 .bg-when { font-size: .75rem; color: var(--accent); white-space: nowrap; direction: ltr; }
 .stock-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem 0 0; margin-top: .6rem; border-top: 1px solid var(--line); background: var(--card); }
 .stock-item.picked { outline: 3px solid var(--good); outline-offset: -3px; }
