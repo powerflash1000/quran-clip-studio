@@ -301,10 +301,7 @@ export function setupTimeline(api) {
     $('#pv-tl')?.classList.toggle('on', on);
     if (!on) { audio.pause(); return; }
     load(id ?? api.current() ?? b?.id);
-    // العمود المثبّت (شاشة واسعة) بيتلف لوحده؛ على الموبايل بنلف الصفحة نفسها
-    const col = panel.parentElement;
-    if (getComputedStyle(col).position === 'sticky') col.scrollTop = 0;
-    else panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
   return {
     open: id => toggle(true, id),

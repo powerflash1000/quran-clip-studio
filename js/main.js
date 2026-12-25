@@ -3987,6 +3987,7 @@ function makeMediaItem(file) {
   if (isVideo) {
     el.muted = true; el.loop = true; el.playsInline = true;
     el.onloadeddata = () => { el.play().catch(() => {}); refreshPreview(); };
+    el.onloadedmetadata = () => renderBgList(); // عشان طول الفيديو يبان جنبه
     videoThumb(url).then(t => {
       if (t) { item.thumb = t; renderBgList(); return; }
       // لو المتصفح رفض يقدّم الفيديو: ناخد لقطة من الفيديو اللي شغال في المعاينة
@@ -4006,6 +4007,8 @@ function makeMediaItem(file) {
   return item;
 }
 
+// طول فيديو الخلفية بالثواني (تسجيل الشاشة طوله متسجّل على الملف نفسه)، وصفر لو لسه مش معروف
+const bgClipSecs = m => (m.kind !== 'video' ? 0 : Number(m.file.secs) || (Number.isFinite(m.el.duration) ? m.el.duration : 0));
 const persistMedia = () => saveMediaList(state.mediaList);
 
 // ===== ⭐ خلفياتي المحفوظة (IndexedDB) =====
@@ -4084,6 +4087,15 @@ function renderBgList() {
   const custom = state.style.bgSwitch === 'custom';
   const tm = $('#bg-timing');
   tm.hidden = list.length < 2;
+  // خلفية واحدة: مفيش تبديل يتحدد — بنقول طولها وهتتكرر كام مرة
+  const one = list.length === 1 ? bgClipSecs(list[0]) : 0;
+  if (one) {
+    tm.hidden = false;
+    const times = durCache ? durCache.duration / one : 0;
+    tm.textContent = `⏱ طول فيديو الخلفية ${fmtDur(one)}`
+      + (durCache ? ` — والفيديو بتاعك ${fmtDur(durCache.duration)}، ${times > 1.05 ? `فالخلفية هتتعاد ${Q.arabicNum(Math.ceil(times - 0.05))} مرات` : 'فهتظهر مرة واحدة'}` : '')
+      + '. لتحديد مدة لكل خلفية ضيف خلفيتين أو أكتر.';
+  }
   let sched = null;
   if (list.length > 1 && durCache) sched = bgSchedule(durCache.segs, durCache.duration, list.length, state.style, list.map(m => m.secs));
   if (list.length > 1) {
@@ -4162,10 +4174,19 @@ function renderBgList() {
     li.appendChild(name);
     const mk = (txt, title, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn icon'; b.textContent = txt; b.title = title; b.disabled = !!dis; b.onclick = fn; li.appendChild(b); };
     const swap = j => { [list[i], list[j]] = [list[j], list[i]]; state.media = list[0]; persistMedia(); renderBgList(); refreshPreview(); };
+    const len = bgClipSecs(m);
+    if (len) {
+      const l = document.createElement('span'); l.className = 'muted bg-len'; l.textContent = `⏱ ${fmtDur(len)}`; l.title = 'طول الفيديو ده'; li.appendChild(l);
+      if (list.length > 1) mk('↔', 'خلّي مدته بطول الفيديو نفسه', () => {
+        m.secs = Math.max(0.5, +len.toFixed(1));
+        state.style.bgSwitch = 'custom'; $('#bgSwitch').value = 'custom'; $('#bgEvery-wrap').hidden = false; $('#bgEvery-lbl').textContent = 'المدة الافتراضية (ث)';
+        persist(); persistMedia(); renderBgList(); refreshPreview();
+      });
+    }
     mk('⭐', 'احفظها في «⭐ خلفياتي» عشان تستخدمها في أي فيديو بعد كده', () => saveBgToLibrary(m));
     if (list.length > 1) {
       const inp = document.createElement('input');
-      inp.type = 'number'; inp.min = '0.5'; inp.max = '120'; inp.step = '0.5';
+      inp.type = 'number'; inp.min = '0.5'; inp.max = '600'; inp.step = '0.5';
       inp.className = 'bg-secs';
       inp.placeholder = String(state.style.bgEvery || 6);
       inp.title = custom ? 'المدة بالثواني' : 'اكتب مدة الخلفية دي بالثواني (التبديل هيتحول لـ«مدة لكل خلفية»)';
