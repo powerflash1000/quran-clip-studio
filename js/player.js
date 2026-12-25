@@ -23,19 +23,27 @@ const TONE = {
 const mmss = s => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 let band = null; // كانفس صغير للشريط (عشان الأطراف تتلاشى)
 
-// تقدّم الكلام بالكلمات (كسر): من توقيت الكلمات لو موجود، وإلا بالتساوي على مدة الكارت
-function wordPos(seg, n) {
-  const age = seg.age, dur = seg.end != null && seg.start != null ? seg.end - seg.start : null;
-  const wt = seg.wordTimes;
-  if (wt?.length === n && age != null) {
-    let k = 0; while (k + 1 < n && wt[k + 1] <= age) k++;
-    if (age < wt[0]) return 0;
-    const t0 = wt[k], t1 = k + 1 < n ? wt[k + 1] : (dur ?? t0 + 0.8);
-    return k + Math.min(1, Math.max(0, (age - t0) / Math.max(0.05, t1 - t0)));
-  }
-  if (seg.wordCount != null) return Math.max(0, seg.wordCount - 0.5);
-  if (age != null && dur) return Math.min(n, (age / dur) * n);
-  return 0;
+// مكان القراية على الشريط (بالبكسل من أول السطر) عند اللحظة دي — متصل من غير قفزات:
+// بيمشي بين بدايات الكلمات حسب توقيتها، ومتوسط على ثانية وشوية فسرعته بتتغيّر بالراحة زي الترس
+const SMOOTH = 0.7; // ثانية قبل وبعد
+export function tapePos(seg, starts, total) {
+  const n = starts.length, age = seg.age, dur = seg.end != null && seg.start != null ? seg.end - seg.start : null;
+  const wt = seg.wordTimes?.length === n ? seg.wordTimes : null;
+  // من غير وقت (المعاينة واقفة): على أول الكلمة الحالية
+  if (age == null) return seg.wordCount ? starts[Math.max(0, Math.min(n, seg.wordCount) - 1)] : 0;
+  const end = Math.max(dur ?? (wt ? wt[n - 1] + 0.8 : 1), 0.1);
+  const pts = [[0, 0]];
+  if (wt) for (let k = 1; k < n; k++) { if (wt[k] > pts[pts.length - 1][0] && wt[k] < end) pts.push([wt[k], starts[k]]); }
+  pts.push([end, total]);
+  const at = t => {
+    t = Math.max(0, Math.min(end, t));
+    let k = 1; while (k < pts.length - 1 && pts[k][0] < t) k++;
+    const [t0, x0] = pts[k - 1], [t1, x1] = pts[k];
+    return x0 + (x1 - x0) * Math.min(1, Math.max(0, (t - t0) / Math.max(0.01, t1 - t0)));
+  };
+  let sum = 0;
+  for (let k = -7; k <= 7; k++) sum += at(age + (k / 7) * SMOOTH);
+  return sum / 15;
 }
 
 export function drawPlayer(ctx, W, H, seg, style, { R, unit, font, TF, handle }) {
@@ -77,11 +85,11 @@ export function drawPlayer(ctx, W, H, seg, style, { R, unit, font, TF, handle })
   }
 
   // النص: سطر واحد ماشي بالعرض
-  const text = String(seg.text || '').replace(/\s+/g, ' ').trim();
+  // نفس تقسيم WT.words: رقم الآية لازق في آخر كلمة (مسافة غير قابلة للكسر) — لو اتحسب كلمة لوحده التوقيت بيبوظ
+  const text = String(seg.text || '').replace(/[ \t\n]+/g, ' ').trim();
   const bandX = x0 + pad * 0.6, bandW = cw - pad * 1.2, bandH = ch * (felt ? 0.62 : 0.5), bandY = y0 + ch * (felt ? 0.19 : 0.27);
   if (text) {
     const size = Math.round(bandH * 0.62);
-    const scale = Math.max(1, Math.min(2, W / 1080)) ;
     const bw2 = Math.ceil(bandW), bh2 = Math.ceil(bandH);
     if (!band || band.width !== bw2 || band.height !== bh2) band = typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: bw2, height: bh2 }) : new OffscreenCanvas(bw2, bh2);
     const g = band.getContext('2d');
@@ -92,16 +100,20 @@ export function drawPlayer(ctx, W, H, seg, style, { R, unit, font, TF, handle })
     const total = ws.reduce((a, b) => a + b, 0) + sp * (words.length - 1);
     // مكان كل كلمة من اليمين
     const starts = []; let acc = 0; for (const w of ws) { starts.push(acc); acc += w + sp; }
-    const p = wordPos(seg, words.length), k = Math.min(words.length - 1, Math.floor(p)), fr = p - k;
-    const focus = starts[k] + ws[k] * fr;                // المسافة من أول السطر للكلمة اللي بتتقال
-    const lead = bw2 * 0.38;                              // الكلمة الحالية بتقف هنا من اليمين (والجاية باينة)
-    const off = total <= bw2 * 0.92 ? -(bw2 - total) / 2 : Math.max(0, Math.min(total - bw2 * 0.94, focus - lead));
+    const focus = tapePos(seg, starts, total);
+    // كلام أطول من الشريط: بيتسحب طول الوقت من أوله لآخره مع الصوت (من غير وقفات ولا فراغ)
+    const fits = total <= bw2 * 0.92;
+    const off = fits ? -(bw2 - total) / 2 : (focus / total) * (total - bw2 * 0.94);
     const right = bw2 - bw2 * 0.03 + off;
     g.fillStyle = T.ink;
+    const wt = seg.wordTimes?.length === words.length ? seg.wordTimes : null;
     words.forEach((w, i) => {
       const xr = right - starts[i];
       if (xr < -ws[i] || xr - ws[i] > bw2 + 10) return;
-      g.globalAlpha = i <= k ? 1 : 0.55;
+      // الكلمة بتنوّر بالتدريج وهي بتتقال
+      const lit = seg.age != null && wt ? (seg.age - wt[i]) / 0.25 + 0.5
+        : seg.age == null ? (i < (seg.wordCount || 0) ? 1 : 0) : (focus - starts[i]) / Math.max(1, ws[i] * 0.5) + 0.5;
+      g.globalAlpha = 0.55 + 0.45 * Math.max(0, Math.min(1, lit));
       g.fillText(w, xr, bh2 * 0.56);
     });
     g.globalAlpha = 1;
@@ -112,7 +124,6 @@ export function drawPlayer(ctx, W, H, seg, style, { R, unit, font, TF, handle })
     g.fillStyle = lg; g.fillRect(0, 0, bw2, bh2);
     g.globalCompositeOperation = 'source-over';
     ctx.drawImage(band, bandX, bandY);
-    void scale;
   }
 
   if (felt) { label(); ctx.restore(); return; }
