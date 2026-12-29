@@ -604,3 +604,4 @@ details.fold > summary h2, details.fold > summary h3 { display: inline; margin: 
 .card-look { border: 1px solid var(--line); border-radius: 12px; padding: .6rem; margin-top: .6rem; display: grid; gap: .5rem; }
 .card-look-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 .card-look .file-btn { justify-self: start; }
+#cards-look.on-card { border: 2px solid var(--primary); }

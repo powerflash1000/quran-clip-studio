@@ -172,7 +172,7 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
   const reciter = findReciter(st.reciter);
   // توقيت الكلمات بيتحسب كمان مع «✨ الكلمة المفتاحية» عشان تنوّر في لحظة نطقها بالظبط
   const wordSync = (st.wordMode && st.wordMode !== 'full') || !!st.keyGlow || !!st.handwrite || !!st.player || !!st.goldWrite
-    || blocks.some(b => /^(hand|player)/.test(lookOf(b)?.text || '')); // كارت ليه شكل ماشي مع الصوت
+    || blocks.some(b => { const o = lookOf(b), x = o?.style; return /^(hand|player)/.test(o?.text || '') || !!(x && (x.keyGlow || x.handwrite || x.player || x.goldWrite || (x.wordMode && x.wordMode !== 'full'))); }); // كارت ليه شكل ماشي مع الصوت
   const segs = [];
   const jobs = [];
   try { await Q.setScript(st.script); } catch { await Q.setScript('uthmani'); }
@@ -468,76 +468,103 @@ const CARD_TEXT = {
 };
 // 🔗 «موحّد لكل الكروت» (style.cardsAll) بيغلب على اختيار كل كارت، من غير ما يمسحه
 const lookOf = b => state.style.cardsAll || b?.look;
-const opt = (v, t) => `<option value="${escapeHtml(v)}">${escapeHtml(t)}</option>`;
-const fromMap = m => Object.entries(m).filter(([k]) => k).map(([k, v]) => opt(k, v.name || v.label || v)).join('');
-const lookOptions = list => ({
-  bg: opt('', 'المعتاد') + list.map((m, i) => opt(mediaKey(m), `${Q.arabicNum(i + 1)}. ${m.kind === 'video' ? '🎞️' : '🖼️'} ${m.file.name.slice(0, 28)}`)).join(''),
-  text: opt('', 'المعتاد') + Object.entries(CARD_TEXT).map(([k, v]) => opt(k, v[0])).join(''),
-  anim: opt('', 'المعتاد') + fromMap(TEXT_ANIM),
-  fx: opt('', 'المعتاد') + fromMap(TEXT_FX),
-  gap: opt('', 'المعتاد') + [['0', 'لازق (من غير فاصل)'], ['0.2', '٠٫٢ ثانية'], ['0.5', 'نص ثانية'], ['1', 'ثانية'], ['2', 'ثانيتين']].map(x => opt(...x)).join(''),
-});
-const LOOK_FIELDS = [['bg', '🖼️ الخلفية'], ['text', '✍️ شكل الكلام'], ['anim', '🎬 حركة دخول الكلام'], ['fx', '✨ تأثير الخط'], ['gap', '⏭️ الفاصل بعده']];
+// ===== 🧩 «بتعدّل شكل إيه؟» في تاب الشكل: كل الفيديو، أو كارت واحد (b.look.style = فرق الكارت عن الفيديو) =====
+// إعدادات للفيديو كله مينفعش تختلف من كارت للتاني
+const VIDEO_WIDE = new Set(['aspect', 'script', 'gap', 'trimSilence', 'recFx', 'loop', 'bumper', 'bumperSecs', 'channelName', 'outroText', 'intro', 'introSeconds', 'subCard', 'subCardPos', 'subCardWhen', 'subCardLead', 'shareCard', 'hook', 'hookSecs', 'hookScale', 'hookText', 'bgSwitch', 'bgEvery', 'bgFade', 'cardTrans', 'wordSync', 'reciter', 'tplIdx']);
+let lookTarget = null; // رقم (id) الكارت اللي بنعدّل شكله، أو null = كل الفيديو
+const targetBlock = () => state.blocks.find(b => b.id === lookTarget) || null;
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// الخانات بتعرض قيم الكارت المختار (state.style نفسه بيفضل إعدادات الفيديو)
+function showLookInputs() {
+  const base = state.style, over = targetBlock()?.look?.style;
+  state.style = over ? { ...base, ...over } : base;
+  applyStyleToInputs();
+  state.style = base;
+}
+// أي تعديل في تاب الشكل وإنت مختار كارت: بنلمّ اللي اتغيّر في الكارت، وإعدادات الفيديو بترجع زي ما كانت
+let lookEdit = null;
+function beginLookEdit(e) {
+  const b = targetBlock();
+  if (!b || lookEdit || e.target.closest('#cards-look')) return;
+  // دوسة على خانة اختيار: قيمتها بتتقري في input/change اللي بعدها (لو رجّعنا الخانات هنا بتتلغي)
+  if (e.type === 'click' && e.target.closest('input, select, textarea, label')) return;
+  lookEdit = { b, base: state.style };
+  state.style = { ...state.style, ...b.look?.style };
+  setTimeout(() => endLookEdit(e.type), 0); // احتياطي لو الحدث وقف قبل ما يوصل للوحة
+}
+function endLookEdit(type) {
+  if (!lookEdit) return;
+  const { b, base } = lookEdit, now = state.style;
+  lookEdit = null;
+  const over = {};
+  for (const k of new Set([...Object.keys(base), ...Object.keys(now)])) {
+    if (VIDEO_WIDE.has(k)) { if (!same(base[k], now[k])) base[k] = now[k]; continue; }
+    if (!same(base[k], now[k])) over[k] = now[k] ?? '';
+  }
+  state.style = base;
+  b.look = { ...b.look, style: over };
+  if (!Object.keys(over).length) delete b.look.style;
+  if (!Object.values(b.look).some(Boolean)) delete b.look;
+  persist(); refreshPreview();
+  if (type === 'click') showLookInputs(); // تمبليت أو زرار غيّر كذا خانة مرة واحدة
+}
 const cardName = (b, i) => `كارت ${Q.arabicNum(i + 1)} — ` + (b.type === 'quran' ? `سورة ${Q.surah(b.surah).ar} ${Q.arabicNum(b.from)}${b.to > b.from ? '–' + Q.arabicNum(b.to) : ''}` : `${b.type === 'hadith' ? 'حديث' : b.label || b.cat || 'نص'}: ${String(b.text || '').replace(/\s+/g, ' ').slice(0, 30)}`);
 // المعاينة بتنط للكارت اللي بتعدّل شكله
 async function showCard(i) {
-  await new Promise(r => setTimeout(r, 350));
+  await new Promise(r => setTimeout(r, 450));
   const at = previewSegs.findIndex(s => s.bi === i);
   if (at < 0 || player) return;
   $('#seg-slider').value = at; $('#seg-slider').oninput();
 }
-function cardLookRow(title, look, gap, onChange, i) {
-  const box = document.createElement('div');
-  box.className = 'card-look';
-  box.innerHTML = `<div class="card-look-head"><b></b>${i == null ? '' : '<button class="btn ghost" type="button" data-a="show">👁 شوفه</button>'}</div>
-    <div class="grid2">${LOOK_FIELDS.map(([k, n]) => `<label data-k="${k}">${n} <select data-f="look-${k}"></select></label>`).join('')}</div>
-    <label class="btn file-btn">📁 ارفع فيديو أو صورة للكارت ده<input type="file" accept="image/*,video/*" data-a="file" hidden></label>`;
-  box.querySelector('b').textContent = title;
-  const list = state.style.bgType === 'media' ? state.mediaList : [], o = lookOptions(list);
-  for (const [k] of LOOK_FIELDS) {
-    const sel = box.querySelector(`[data-f=look-${k}]`);
-    sel.innerHTML = o[k];
-    const v = k === 'gap' ? (typeof gap === 'number' ? String(gap) : '') : look?.[k] || '';
-    sel.value = [...sel.options].some(x => x.value === v) ? v : '';
-    sel.onchange = () => { onChange(k, sel.value); if (i != null) showCard(i); };
-  }
-  box.querySelector('[data-a=file]').onchange = e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setMedia(file, true);
-    onChange('bg', mediaKey(state.mediaList[state.mediaList.length - 1]));
-    renderCardLooks();
-    if (i != null) showCard(i);
-  };
-  box.querySelector('[data-a=show]')?.addEventListener('click', () => showCard(i));
-  return box;
-}
 function renderCardLooks() {
   const host = $('#cards-look');
   if (!host) return;
-  const all = state.style.cardsAll, rows = host.querySelector('.cards-look-rows');
-  host.querySelector('[data-a=mode]').value = all ? 'all' : 'each';
-  rows.innerHTML = '';
-  const save_ = () => { persist(); refreshPreview(); };
-  if (all) {
-    rows.appendChild(cardLookRow('كل الكروت', all, all.gap, (k, v) => {
-      if (k === 'gap') { if (v === '') delete all.gap; else all.gap = Number(v); } else all[k] = v;
-      save_();
-    }));
-    return;
-  }
-  state.blocks.forEach((b, i) => rows.appendChild(cardLookRow(cardName(b, i), b.look, b.gapAfter, (k, v) => {
-    if (k === 'gap') { if (v === '') delete b.gapAfter; else b.gapAfter = Number(v); }
-    else { b.look = { ...b.look, [k]: v }; if (!Object.values(b.look).some(Boolean)) delete b.look; }
-    save_();
-  }, i)));
-  if (!state.blocks.length) rows.textContent = 'ضيف كروت من «١ المحتوى» الأول.';
+  if (!targetBlock()) lookTarget = null;
+  const pick = host.querySelector('[data-a=target]');
+  pick.innerHTML = '<option value="">🎬 كل الفيديو</option>' + state.blocks.map((b, i) => `<option value="${escapeHtml(b.id)}">${escapeHtml(cardName(b, i))}</option>`).join('');
+  pick.value = lookTarget || '';
+  const b = targetBlock(), box = host.querySelector('.card-look');
+  box.hidden = !b;
+  host.classList.toggle('on-card', !!b);
+  if (!b) return;
+  const list = state.style.bgType === 'media' ? state.mediaList : [];
+  const bg = box.querySelector('[data-f=look-bg]');
+  bg.innerHTML = '<option value="">المعتاد</option>' + list.map((m, i) => `<option value="${escapeHtml(mediaKey(m))}">${Q.arabicNum(i + 1)}. ${m.kind === 'video' ? '🎞️' : '🖼️'} ${escapeHtml(m.file.name.slice(0, 28))}</option>`).join('');
+  bg.value = list.some(m => mediaKey(m) === b.look?.bg) ? b.look.bg : '';
+  box.querySelector('[data-f=look-gap]').value = typeof b.gapAfter === 'number' ? String(b.gapAfter) : '';
 }
 function setupCardLooks() {
-  $('#cards-look [data-a=mode]').onchange = e => {
-    if (e.target.value === 'all') state.style.cardsAll = {}; else delete state.style.cardsAll;
-    persist(); renderCardLooks(); refreshPreview();
+  const host = $('#cards-look'), panel = host.parentElement;
+  const q = s => host.querySelector(s), here = () => state.blocks.indexOf(targetBlock());
+  const saveLook = () => { persist(); refreshPreview(); showCard(here()); };
+  const setBg = v => { const b = targetBlock(); b.look = { ...b.look, bg: v }; if (!Object.values(b.look).some(Boolean)) delete b.look; saveLook(); };
+  q('[data-a=target]').onchange = e => {
+    lookTarget = e.target.value || null;
+    delete state.style.cardsAll; // الشكل القديم «موحّد لكل الكروت» بقى هو «كل الفيديو»
+    const b = targetBlock(), old = b?.look;
+    // اختيارات قديمة (قبل القايمة دي) بتتنقل لنفس شكل الكارت
+    if (old && (old.text || old.anim || old.fx)) {
+      old.style = { ...(CARD_TEXT[old.text]?.[1] || {}), ...(old.anim ? { textAnim: old.anim } : {}), ...(old.fx ? { textFx: old.fx } : {}), ...old.style };
+      delete old.text; delete old.anim; delete old.fx; persist();
+    }
+    renderCardLooks(); showLookInputs();
+    if (b) showCard(here());
   };
+  q('[data-f=look-bg]').onchange = e => setBg(e.target.value);
+  q('[data-f=look-gap]').onchange = e => { const b = targetBlock(); if (e.target.value === '') delete b.gapAfter; else b.gapAfter = Number(e.target.value); saveLook(); };
+  q('[data-a=file]').onchange = e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setMedia(file, true);
+    setBg(mediaKey(state.mediaList[state.mediaList.length - 1]));
+    renderCardLooks(); showLookInputs();
+  };
+  q('[data-a=reset]').onclick = () => { const b = targetBlock(); delete b.look; delete b.gapAfter; saveLook(); renderCardLooks(); showLookInputs(); };
+  for (const t of ['input', 'change', 'click']) {
+    panel.addEventListener(t, beginLookEdit, true);
+    panel.addEventListener(t, () => endLookEdit(t));
+  }
 }
 function applyCardLooks(segs, blocks) {
   const keys = state.mediaList.map(mediaKey);
@@ -546,7 +573,7 @@ function applyCardLooks(segs, blocks) {
     if (!look) continue;
     const k = state.style.bgType === 'media' && look.bg ? keys.indexOf(look.bg) : -1;
     if (k >= 0) s.bgK = k;
-    const st = { ...(CARD_TEXT[look.text]?.[1] || {}), ...(look.anim ? { textAnim: look.anim } : {}), ...(look.fx ? { textFx: look.fx } : {}) };
+    const st = { ...(CARD_TEXT[look.text]?.[1] || {}), ...(look.anim ? { textAnim: look.anim } : {}), ...(look.fx ? { textFx: look.fx } : {}), ...look.style };
     if (Object.keys(st).length) s.st = st;
   }
 }
@@ -673,7 +700,7 @@ function drawFrame(seg, analyser, t = null, idle = false) {
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
   const pb = previewBg(t);
-  const st = playStyle();
+  const st = seg?.st ? { ...playStyle(), ...seg.st } : playStyle(); // 🧩 الكارت ليه شكله
   // 🖼️ Ken Burns بيتحرك في المعاينة وقت التشغيل بنفس توقيت التصدير
   const clock = player && t != null ? { t, dur: player.duration } : idle && depthMoving(st) ? { t: performance.now() / 1000, dur: 0 } : null; // 🌀 العمق بيتحرك في المعاينة كمان وانت واقف
   const playing = !!player && t != null;
@@ -5527,7 +5554,7 @@ function setupSeries() {
 
 // ===== التنظيم: الخطوات وشريط الموبايل =====
 function showTab(name, scroll = true) {
-  if (name === 'look') renderCardLooks(); // أسماء الكروت ممكن تكون اتغيّرت
+  if (name === 'look') { renderCardLooks(); if (lookTarget) showLookInputs(); } // أسماء الكروت ممكن تكون اتغيّرت
   document.querySelectorAll('#steps [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   document.querySelectorAll('.tab-panel').forEach(p => { p.hidden = p.dataset.panel !== name; });
   save('tab', name);
