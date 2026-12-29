@@ -605,3 +605,7 @@ details.fold > summary h2, details.fold > summary h3 { display: inline; margin: 
 .gap-after select { width: auto; }
 .card-look { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .6rem; padding-top: .5rem; border-top: 1px dashed var(--line); font-size: .9rem; }
 .card-look select { width: auto; max-width: 14rem; }
+.cards-all { border: 1px solid var(--line); border-radius: 10px; padding: .5rem .7rem; margin-bottom: .6rem; }
+.cards-all-opts { display: contents; }
+.cards-all-opts[hidden] { display: none; }
+.looks-unified .card-look, .looks-unified .gap-after { display: none; }
