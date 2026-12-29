@@ -171,7 +171,8 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
   const st = playStyle();
   const reciter = findReciter(st.reciter);
   // توقيت الكلمات بيتحسب كمان مع «✨ الكلمة المفتاحية» عشان تنوّر في لحظة نطقها بالظبط
-  const wordSync = (st.wordMode && st.wordMode !== 'full') || !!st.keyGlow || !!st.handwrite || !!st.player || !!st.goldWrite;
+  const wordSync = (st.wordMode && st.wordMode !== 'full') || !!st.keyGlow || !!st.handwrite || !!st.player || !!st.goldWrite
+    || blocks.some(b => /^(hand|player)/.test(lookOf(b)?.text || '')); // كارت ليه شكل ماشي مع الصوت
   const segs = [];
   const jobs = [];
   try { await Q.setScript(st.script); } catch { await Q.setScript('uthmani'); }
@@ -419,6 +420,7 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
     }
   }
   if (withAudio) applyCardGaps(segs, blocks);
+  applyCardLooks(segs, blocks);
   applyScript(segs);
   // ⏱ مزامنة الكلام: تقديم/تأخير الكتابة كلها بجزء من الثانية (موجب = الكتابة تتأخر) — مش على عدّاد الأذكار
   const off = Number(st.wordSync) || 0;
@@ -434,7 +436,8 @@ function applyCardGaps(segs, blocks) {
   for (let j = 0; j + 1 < segs.length; j++) {
     const cur = segs[j], next = segs[j + 1];
     if (cur.bi == null || next.bi == null || cur.bi === next.bi) continue;
-    const g = blocks[cur.bi]?.gapAfter;
+    const all = state.style.cardsAll;
+    const g = all ? all.gap : blocks[cur.bi]?.gapAfter;
     if (typeof g !== 'number') continue;
     cur.gapAfter = g;
     cur.noGap = g === 0;
@@ -454,6 +457,72 @@ function cutSilence(seg, side) {
     if (seg.wordTimes) seg.wordTimes = seg.wordTimes.map(x => Math.max(0, x - head));
   } else if (head + t.duration < a.duration) seg.audio = sliceBuffer(a, 0, head + t.duration);
 }
+
+// 🎨 شكل كل كارت: خلفيته من القايمة، وشكل كلامه
+const mediaKey = m => `${m.file.name}|${m.file.size}`;
+const CARD_TEXT = {
+  plain: ['عادي', { handwrite: false, player: '', keyGlow: '', goldWrite: '' }],
+  hand: ['✍️ كتابة بخط اليد', { handwrite: true, player: '', goldWrite: '', dim: 0 }],
+  'player:plush': ['🧸 شريط قطيفة', { player: 'plush', handwrite: false, goldWrite: '' }],
+  'player:glass': ['🎵 مشغّل زجاج', { player: 'glass', handwrite: false, goldWrite: '' }],
+};
+// 🔗 «موحّد لكل الكروت» (style.cardsAll) بيغلب على اختيار كل كارت، من غير ما يمسحه
+const lookOf = b => state.style.cardsAll || b?.look;
+const lookOptions = list => ({
+  bg: '<option value="">المعتاد</option>' + list.map((m, i) => `<option value="${escapeHtml(mediaKey(m))}">${Q.arabicNum(i + 1)}. ${m.kind === 'video' ? '🎞️' : '🖼️'} ${escapeHtml(m.file.name.slice(0, 28))}</option>`).join(''),
+  text: '<option value="">المعتاد</option>' + Object.entries(CARD_TEXT).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join(''),
+  gap: '<option value="">المعتاد</option><option value="0">لازق (من غير فاصل)</option><option value="0.2">٠٫٢ ثانية</option><option value="0.5">نص ثانية</option><option value="1">ثانية</option><option value="2">ثانيتين</option>',
+});
+function cardsAllBar() {
+  let bar = $('#cards-all');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'cards-all';
+    bar.className = 'card-look cards-all';
+    bar.innerHTML = `<label class="inline">🎨 شكل الكروت <select data-a="mode"><option value="each">كل كارت لوحده</option><option value="all">موحّد لكل الكروت</option></select></label>
+      <span class="cards-all-opts"><label class="inline">الخلفية <select data-a="bg"></select></label> <label class="inline">الكلام <select data-a="text"></select></label> <label class="inline">الفاصل <select data-a="gap"></select></label></span>`;
+    $('#blocks').before(bar);
+    bar.onchange = e => {
+      const k = e.target.dataset.a, v = e.target.value, st = state.style;
+      if (k === 'mode') { if (v === 'all') st.cardsAll = {}; else delete st.cardsAll; }
+      else if (k === 'gap') { if (v === '') delete st.cardsAll.gap; else st.cardsAll.gap = Number(v); }
+      else st.cardsAll[k] = v;
+      persist(); refreshCardLooks(); refreshPreview();
+    };
+  }
+  const all = state.style.cardsAll, o = lookOptions(state.style.bgType === 'media' ? state.mediaList : []);
+  const q = a => bar.querySelector(`[data-a=${a}]`);
+  bar.hidden = state.blocks.length < 2 && !all;
+  q('mode').value = all ? 'all' : 'each';
+  bar.querySelector('.cards-all-opts').hidden = !all;
+  q('bg').closest('label').hidden = !(state.style.bgType === 'media' && state.mediaList.length > 1);
+  for (const k of ['bg', 'text', 'gap']) { q(k).innerHTML = o[k]; q(k).value = all?.[k] ?? ''; }
+  $('#blocks').classList.toggle('looks-unified', !!all);
+}
+function applyCardLooks(segs, blocks) {
+  const keys = state.mediaList.map(mediaKey);
+  for (const s of segs) {
+    const look = s.bi == null ? null : lookOf(blocks[s.bi]);
+    if (!look) continue;
+    const k = state.style.bgType === 'media' && look.bg ? keys.indexOf(look.bg) : -1;
+    if (k >= 0) s.bgK = k;
+    if (CARD_TEXT[look.text]) s.st = CARD_TEXT[look.text][1];
+  }
+}
+function fillCardLook(li, b) {
+  const box = li.querySelector('.card-look');
+  if (!box) return;
+  const bg = box.querySelector('[data-f=lookBg]'), text = box.querySelector('[data-f=lookText]');
+  const list = state.style.bgType === 'media' ? state.mediaList : [];
+  bg.closest('label').hidden = list.length < 2;
+  bg.innerHTML = lookOptions(list).bg;
+  bg.value = b.look?.bg && list.some(m => mediaKey(m) === b.look.bg) ? b.look.bg : '';
+  text.value = b.look?.text || '';
+}
+const refreshCardLooks = () => {
+  cardsAllBar();
+  document.querySelectorAll('#blocks > li').forEach((li, i) => { if (state.blocks[i]) fillCardLook(li, state.blocks[i]); });
+};
 
 function audioTimes(text, buffer) {
   const ws = WT.words(text);
@@ -1000,12 +1069,22 @@ function renderBlocks(keepSeries = false) {
   if (!keepSeries && state.activeSeries) { state.activeSeries = null; markParts(); }
   blocksEl.innerHTML = '';
   state.blocks.forEach((b, i) => blocksEl.appendChild(b.type === 'quran' ? quranBlockEl(b, i) : b.type === 'zikr' ? zikrBlockEl(b, i) : hadithBlockEl(b, i)));
+  cardsAllBar();
   fillBlockDurs();
   persist();
   refreshPreview();
 }
 
 function blockCommon(li, b, i) {
+  // 🎨 شكل الكارت ده
+  const look = document.createElement('div');
+  look.className = 'card-look';
+  look.innerHTML = `<b>🎨 شكل الكارت ده:</b> <label class="inline">الخلفية <select data-f="lookBg"></select></label> <label class="inline">الكلام <select data-f="lookText"><option value="">المعتاد</option>${Object.entries(CARD_TEXT).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></label>`;
+  li.appendChild(look);
+  fillCardLook(li, b);
+  const setLook = (k, v) => { b.look = { ...b.look, [k]: v }; if (!b.look.bg && !b.look.text) delete b.look; persist(); refreshPreview(); };
+  look.querySelector('[data-f=lookBg]').onchange = e => setLook('bg', e.target.value);
+  look.querySelector('[data-f=lookText]').onchange = e => setLook('text', e.target.value);
   // ⏭️ الفاصل بين صوت الكارت ده واللي بعده
   if (i < state.blocks.length - 1) {
     const row = document.createElement('label');
@@ -4114,6 +4193,7 @@ function setMedia(file, append = false, secs = null) {
 let bgDragging = false; // وقت السحب ماينفعش القايمة تترسم من جديد (حساب المدة بيرسمها لوحده)
 function renderBgList() {
   if (bgDragging) return;
+  refreshCardLooks();
   const list = state.mediaList;
   const ol = $('#bg-list');
   ol.innerHTML = '';

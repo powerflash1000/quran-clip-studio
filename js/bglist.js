@@ -5,6 +5,20 @@
 // durs (اختياري): مدة كل خلفية بالثواني لوضع 'custom'
 export function bgSchedule(segments, duration, n, style, durs = []) {
   if (n <= 1) return [{ k: 0, from: 0, to: duration }];
+  // 🎨 فيه كروت اختارت خلفيتها: التبديل بيبقى مع الكروت (اللي ما اختارش بياخد أول خلفية مش محجوزة)
+  if (segments.some(s => s.bgK != null)) {
+    const used = new Set(segments.map(s => s.bgK));
+    let free = 0; while (free < n - 1 && used.has(free)) free++;
+    const kOf = i => { const s = segments[i]; if (s.bgK != null) return s.bgK; if (s.bi == null) { const nx = segments.slice(i).find(x => x.bi != null); if (nx) return nx.bgK ?? free; } return free; };
+    const res = [];
+    segments.forEach((s, i) => {
+      const k = Math.min(n - 1, kOf(i));
+      if (res.length && res[res.length - 1].k === k) return;
+      if (res.length) res[res.length - 1].to = s.start;
+      res.push({ k, from: res.length ? s.start : 0, to: duration });
+    });
+    return res.length ? res : [{ k: 0, from: 0, to: duration }];
+  }
   const out = [];
   if (style.bgSwitch === 'custom') {
     const def = Math.max(0.5, Number(style.bgEvery) || 6);
