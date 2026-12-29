@@ -121,6 +121,7 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
   const D = totalFrames / FPS;
   const motion = style.bgType === 'motion' && !!MOTION_LAYER.prepare;
   const moving = kbAmount(style) > 0 || motion || depthMoving(style);
+  const perCard = segments.some(s => s.st); // كروت ليها شكلها: الخلفية ماتتحفظش
   // 🌀 3D: لازم خريطة العمق تكون جاهزة قبل أول فريم (وإلا الفيديو يطلع من غير 3D)
   if (usesDepth(style) && !motion) {
     const imgs = (project.mediaList?.length ? project.mediaList : media ? [media] : []).filter(m => m.kind === 'image' && m.el);
@@ -251,7 +252,7 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
   let fi = -1;
   const waveform = style.waveform && !silent;
   // بنعيد استخدام صورة الإطار بس لو كل الطبقات ثابتة؛ التوقيت والترميز لكل فريم زي ما هم.
-  const cacheable = !!bg && !waveform && !style.light && !style.hook && !style.subCard;
+  const cacheable = !!bg && !perCard && !waveform && !style.light && !style.hook && !style.subCard;
   const cache = own({ frame: null }, c => c.frame?.close());
   stats.setupMs = performance.now() - started;
   for (let i = 0; i < totalFrames; i++) {
@@ -260,10 +261,12 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
     while (next + 1 < frames.length && frames[next + 1].from <= t + 1e-6) next++;
     const fr = frames[Math.max(0, next)];
     const age = fr && fr.seg.start != null ? t - fr.seg.start : null;
-    const animWin = fr?.seg.kind === 'bumper' || (fr?.seg.group?.scroll && style.ayahLayout === 'scroll') ? 9e9 : Math.max(style.textAnim ? ENTER_SECS : 0, style.cardTrans ? TRANS_SECS : 0);
+    const as = fr?.seg.st ? { ...style, ...fr.seg.st } : style;
+    const animWin = fr?.seg.kind === 'bumper' || (fr?.seg.group?.scroll && style.ayahLayout === 'scroll') ? 9e9 : Math.max(as.textAnim ? ENTER_SECS : 0, style.cardTrans ? TRANS_SECS : 0);
     const ls = fr?.seg.st ? { ...style, ...fr.seg.st } : style;
     const keyAnim = (!!ls.keyGlow || !!ls.handwrite || !!ls.player || !!ls.goldWrite) && !style.hideText && fr && age != null && fr.seg.kind !== 'bumper';
     const entering = (animWin > 0 && fr && fr.count == null && age != null && age >= 0 && age < animWin + 1 / FPS) || keyAnim;
+    const fs = fr?.seg.st ? { ...style, ...fr.seg.st } : style; // 🧩 شكل الكارت الحالي (الخلفية كمان)
     const redraw = next !== fi || entering;
     const reuse = cacheable && !redraw && cache.frame !== null;
     let mark = performance.now();
@@ -281,8 +284,9 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
       mark = performance.now();
       clock = { t, dur: D };
       if (motion) await MOTION_LAYER.prepare(t, D, W, H);
-      if (!dynamic) {
-        if (moving) drawBackground(ctx, W, H, style, media?.kind === 'image' ? media : null, clock);
+      if (fr?.seg.st && fs.bgType !== style.bgType && fs.bgType !== 'media') drawBackground(ctx, W, H, fs, null, clock); // كارت خلفيته لون/تدرّج
+      else if (!dynamic) {
+        if (moving || perCard) drawBackground(ctx, W, H, fs, media?.kind === 'image' ? media : null, clock);
         else ctx.drawImage(bg, 0, 0);
       } else {
         const p = pickBg(sched, t, fade);
@@ -293,7 +297,7 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
       }
       stats.backgroundMs += performance.now() - mark;
       mark = performance.now();
-      if (style.light) { if (style.loop) drawLightLoop(ctx, W, H, style, t, D); else drawLight(ctx, W, H, style, t); }
+      if (fs.light) { if (style.loop) drawLightLoop(ctx, W, H, fs, t, D); else drawLight(ctx, W, H, fs, t); }
       const hookTop = fr?.seg.kind === 'bumper' || !!fr?.seg.hookLead;
       if (style.hook && !style.loop && !hookTop) drawHook(ctx, W, H, style, t);
       ctx.drawImage(ov, 0, 0);
