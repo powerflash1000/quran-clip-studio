@@ -1108,6 +1108,7 @@ function drawPaperInto(ctx, W, H, w, h, style) {
 }
 
 export function drawOverlay(ctx, W, H, seg, style) {
+  if (seg?.st) style = { ...style, ...seg.st }; // 🎨 الكارت ليه شكل كلام خاص بيه
   ctx.save();
   const TF = textFont(style);
   // 🖼️ مع البرواز: التعتيم والكلام واللوجو جوه اللوحة بس

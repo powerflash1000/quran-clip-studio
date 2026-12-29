@@ -171,7 +171,8 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
   const st = playStyle();
   const reciter = findReciter(st.reciter);
   // توقيت الكلمات بيتحسب كمان مع «✨ الكلمة المفتاحية» عشان تنوّر في لحظة نطقها بالظبط
-  const wordSync = (st.wordMode && st.wordMode !== 'full') || !!st.keyGlow || !!st.handwrite || !!st.player || !!st.goldWrite;
+  const wordSync = (st.wordMode && st.wordMode !== 'full') || !!st.keyGlow || !!st.handwrite || !!st.player || !!st.goldWrite
+    || blocks.some(b => /^(hand|player)/.test(b.look?.text || '')); // كارت ليه شكل ماشي مع الصوت
   const segs = [];
   const jobs = [];
   try { await Q.setScript(st.script); } catch { await Q.setScript('uthmani'); }
@@ -419,6 +420,7 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
     }
   }
   if (withAudio) applyCardGaps(segs, blocks);
+  applyCardLooks(segs, blocks);
   applyScript(segs);
   // ⏱ مزامنة الكلام: تقديم/تأخير الكتابة كلها بجزء من الثانية (موجب = الكتابة تتأخر) — مش على عدّاد الأذكار
   const off = Number(st.wordSync) || 0;
@@ -454,6 +456,36 @@ function cutSilence(seg, side) {
     if (seg.wordTimes) seg.wordTimes = seg.wordTimes.map(x => Math.max(0, x - head));
   } else if (head + t.duration < a.duration) seg.audio = sliceBuffer(a, 0, head + t.duration);
 }
+
+// 🎨 شكل كل كارت: خلفيته من القايمة، وشكل كلامه
+const mediaKey = m => `${m.file.name}|${m.file.size}`;
+const CARD_TEXT = {
+  plain: ['عادي', { handwrite: false, player: '', keyGlow: '', goldWrite: '' }],
+  hand: ['✍️ كتابة بخط اليد', { handwrite: true, player: '', goldWrite: '', dim: 0 }],
+  'player:plush': ['🧸 شريط قطيفة', { player: 'plush', handwrite: false, goldWrite: '' }],
+  'player:glass': ['🎵 مشغّل زجاج', { player: 'glass', handwrite: false, goldWrite: '' }],
+};
+function applyCardLooks(segs, blocks) {
+  const keys = state.mediaList.map(mediaKey);
+  for (const s of segs) {
+    const look = s.bi == null ? null : blocks[s.bi]?.look;
+    if (!look) continue;
+    const k = state.style.bgType === 'media' && look.bg ? keys.indexOf(look.bg) : -1;
+    if (k >= 0) s.bgK = k;
+    if (CARD_TEXT[look.text]) s.st = CARD_TEXT[look.text][1];
+  }
+}
+function fillCardLook(li, b) {
+  const box = li.querySelector('.card-look');
+  if (!box) return;
+  const bg = box.querySelector('[data-f=lookBg]'), text = box.querySelector('[data-f=lookText]');
+  const list = state.style.bgType === 'media' ? state.mediaList : [];
+  bg.closest('label').hidden = list.length < 2;
+  bg.innerHTML = '<option value="">المعتاد</option>' + list.map((m, i) => `<option value="${escapeHtml(mediaKey(m))}">${Q.arabicNum(i + 1)}. ${m.kind === 'video' ? '🎞️' : '🖼️'} ${escapeHtml(m.file.name.slice(0, 28))}</option>`).join('');
+  bg.value = b.look?.bg && list.some(m => mediaKey(m) === b.look.bg) ? b.look.bg : '';
+  text.value = b.look?.text || '';
+}
+const refreshCardLooks = () => document.querySelectorAll('#blocks > li').forEach((li, i) => { if (state.blocks[i]) fillCardLook(li, state.blocks[i]); });
 
 function audioTimes(text, buffer) {
   const ws = WT.words(text);
@@ -1006,6 +1038,15 @@ function renderBlocks(keepSeries = false) {
 }
 
 function blockCommon(li, b, i) {
+  // 🎨 شكل الكارت ده
+  const look = document.createElement('div');
+  look.className = 'card-look';
+  look.innerHTML = `<b>🎨 شكل الكارت ده:</b> <label class="inline">الخلفية <select data-f="lookBg"></select></label> <label class="inline">الكلام <select data-f="lookText"><option value="">المعتاد</option>${Object.entries(CARD_TEXT).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></label>`;
+  li.appendChild(look);
+  fillCardLook(li, b);
+  const setLook = (k, v) => { b.look = { ...b.look, [k]: v }; if (!b.look.bg && !b.look.text) delete b.look; persist(); refreshPreview(); };
+  look.querySelector('[data-f=lookBg]').onchange = e => setLook('bg', e.target.value);
+  look.querySelector('[data-f=lookText]').onchange = e => setLook('text', e.target.value);
   // ⏭️ الفاصل بين صوت الكارت ده واللي بعده
   if (i < state.blocks.length - 1) {
     const row = document.createElement('label');
@@ -4114,6 +4155,7 @@ function setMedia(file, append = false, secs = null) {
 let bgDragging = false; // وقت السحب ماينفعش القايمة تترسم من جديد (حساب المدة بيرسمها لوحده)
 function renderBgList() {
   if (bgDragging) return;
+  refreshCardLooks();
   const list = state.mediaList;
   const ol = $('#bg-list');
   ol.innerHTML = '';
