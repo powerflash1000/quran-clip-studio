@@ -468,36 +468,76 @@ const CARD_TEXT = {
 };
 // 🔗 «موحّد لكل الكروت» (style.cardsAll) بيغلب على اختيار كل كارت، من غير ما يمسحه
 const lookOf = b => state.style.cardsAll || b?.look;
+const opt = (v, t) => `<option value="${escapeHtml(v)}">${escapeHtml(t)}</option>`;
+const fromMap = m => Object.entries(m).filter(([k]) => k).map(([k, v]) => opt(k, v.name || v.label || v)).join('');
 const lookOptions = list => ({
-  bg: '<option value="">المعتاد</option>' + list.map((m, i) => `<option value="${escapeHtml(mediaKey(m))}">${Q.arabicNum(i + 1)}. ${m.kind === 'video' ? '🎞️' : '🖼️'} ${escapeHtml(m.file.name.slice(0, 28))}</option>`).join(''),
-  text: '<option value="">المعتاد</option>' + Object.entries(CARD_TEXT).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join(''),
-  gap: '<option value="">المعتاد</option><option value="0">لازق (من غير فاصل)</option><option value="0.2">٠٫٢ ثانية</option><option value="0.5">نص ثانية</option><option value="1">ثانية</option><option value="2">ثانيتين</option>',
+  bg: opt('', 'المعتاد') + list.map((m, i) => opt(mediaKey(m), `${Q.arabicNum(i + 1)}. ${m.kind === 'video' ? '🎞️' : '🖼️'} ${m.file.name.slice(0, 28)}`)).join(''),
+  text: opt('', 'المعتاد') + Object.entries(CARD_TEXT).map(([k, v]) => opt(k, v[0])).join(''),
+  anim: opt('', 'المعتاد') + fromMap(TEXT_ANIM),
+  fx: opt('', 'المعتاد') + fromMap(TEXT_FX),
+  gap: opt('', 'المعتاد') + [['0', 'لازق (من غير فاصل)'], ['0.2', '٠٫٢ ثانية'], ['0.5', 'نص ثانية'], ['1', 'ثانية'], ['2', 'ثانيتين']].map(x => opt(...x)).join(''),
 });
-function cardsAllBar() {
-  let bar = $('#cards-all');
-  if (!bar) {
-    bar = document.createElement('div');
-    bar.id = 'cards-all';
-    bar.className = 'card-look cards-all';
-    bar.innerHTML = `<label class="inline">🎨 شكل الكروت <select data-a="mode"><option value="each">كل كارت لوحده</option><option value="all">موحّد لكل الكروت</option></select></label>
-      <span class="cards-all-opts"><label class="inline">الخلفية <select data-a="bg"></select></label> <label class="inline">الكلام <select data-a="text"></select></label> <label class="inline">الفاصل <select data-a="gap"></select></label></span>`;
-    $('#blocks').before(bar);
-    bar.onchange = e => {
-      const k = e.target.dataset.a, v = e.target.value, st = state.style;
-      if (k === 'mode') { if (v === 'all') st.cardsAll = {}; else delete st.cardsAll; }
-      else if (k === 'gap') { if (v === '') delete st.cardsAll.gap; else st.cardsAll.gap = Number(v); }
-      else st.cardsAll[k] = v;
-      persist(); refreshCardLooks(); refreshPreview();
-    };
+const LOOK_FIELDS = [['bg', '🖼️ الخلفية'], ['text', '✍️ شكل الكلام'], ['anim', '🎬 حركة دخول الكلام'], ['fx', '✨ تأثير الخط'], ['gap', '⏭️ الفاصل بعده']];
+const cardName = (b, i) => `كارت ${Q.arabicNum(i + 1)} — ` + (b.type === 'quran' ? `سورة ${Q.surah(b.surah).ar} ${Q.arabicNum(b.from)}${b.to > b.from ? '–' + Q.arabicNum(b.to) : ''}` : `${b.type === 'hadith' ? 'حديث' : b.label || b.cat || 'نص'}: ${String(b.text || '').replace(/\s+/g, ' ').slice(0, 30)}`);
+// المعاينة بتنط للكارت اللي بتعدّل شكله
+async function showCard(i) {
+  await new Promise(r => setTimeout(r, 350));
+  const at = previewSegs.findIndex(s => s.bi === i);
+  if (at < 0 || player) return;
+  $('#seg-slider').value = at; $('#seg-slider').oninput();
+}
+function cardLookRow(title, look, gap, onChange, i) {
+  const box = document.createElement('div');
+  box.className = 'card-look';
+  box.innerHTML = `<div class="card-look-head"><b></b>${i == null ? '' : '<button class="btn ghost" type="button" data-a="show">👁 شوفه</button>'}</div>
+    <div class="grid2">${LOOK_FIELDS.map(([k, n]) => `<label data-k="${k}">${n} <select data-f="look-${k}"></select></label>`).join('')}</div>
+    <label class="btn file-btn">📁 ارفع فيديو أو صورة للكارت ده<input type="file" accept="image/*,video/*" data-a="file" hidden></label>`;
+  box.querySelector('b').textContent = title;
+  const list = state.style.bgType === 'media' ? state.mediaList : [], o = lookOptions(list);
+  for (const [k] of LOOK_FIELDS) {
+    const sel = box.querySelector(`[data-f=look-${k}]`);
+    sel.innerHTML = o[k];
+    const v = k === 'gap' ? (typeof gap === 'number' ? String(gap) : '') : look?.[k] || '';
+    sel.value = [...sel.options].some(x => x.value === v) ? v : '';
+    sel.onchange = () => { onChange(k, sel.value); if (i != null) showCard(i); };
   }
-  const all = state.style.cardsAll, o = lookOptions(state.style.bgType === 'media' ? state.mediaList : []);
-  const q = a => bar.querySelector(`[data-a=${a}]`);
-  bar.hidden = state.blocks.length < 2 && !all;
-  q('mode').value = all ? 'all' : 'each';
-  bar.querySelector('.cards-all-opts').hidden = !all;
-  q('bg').closest('label').hidden = !(state.style.bgType === 'media' && state.mediaList.length > 1);
-  for (const k of ['bg', 'text', 'gap']) { q(k).innerHTML = o[k]; q(k).value = all?.[k] ?? ''; }
-  $('#blocks').classList.toggle('looks-unified', !!all);
+  box.querySelector('[data-a=file]').onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setMedia(file, true);
+    onChange('bg', mediaKey(state.mediaList[state.mediaList.length - 1]));
+    renderCardLooks();
+    if (i != null) showCard(i);
+  };
+  box.querySelector('[data-a=show]')?.addEventListener('click', () => showCard(i));
+  return box;
+}
+function renderCardLooks() {
+  const host = $('#cards-look');
+  if (!host) return;
+  const all = state.style.cardsAll, rows = host.querySelector('.cards-look-rows');
+  host.querySelector('[data-a=mode]').value = all ? 'all' : 'each';
+  rows.innerHTML = '';
+  const save_ = () => { persist(); refreshPreview(); };
+  if (all) {
+    rows.appendChild(cardLookRow('كل الكروت', all, all.gap, (k, v) => {
+      if (k === 'gap') { if (v === '') delete all.gap; else all.gap = Number(v); } else all[k] = v;
+      save_();
+    }));
+    return;
+  }
+  state.blocks.forEach((b, i) => rows.appendChild(cardLookRow(cardName(b, i), b.look, b.gapAfter, (k, v) => {
+    if (k === 'gap') { if (v === '') delete b.gapAfter; else b.gapAfter = Number(v); }
+    else { b.look = { ...b.look, [k]: v }; if (!Object.values(b.look).some(Boolean)) delete b.look; }
+    save_();
+  }, i)));
+  if (!state.blocks.length) rows.textContent = 'ضيف كروت من «١ المحتوى» الأول.';
+}
+function setupCardLooks() {
+  $('#cards-look [data-a=mode]').onchange = e => {
+    if (e.target.value === 'all') state.style.cardsAll = {}; else delete state.style.cardsAll;
+    persist(); renderCardLooks(); refreshPreview();
+  };
 }
 function applyCardLooks(segs, blocks) {
   const keys = state.mediaList.map(mediaKey);
@@ -506,23 +546,10 @@ function applyCardLooks(segs, blocks) {
     if (!look) continue;
     const k = state.style.bgType === 'media' && look.bg ? keys.indexOf(look.bg) : -1;
     if (k >= 0) s.bgK = k;
-    if (CARD_TEXT[look.text]) s.st = CARD_TEXT[look.text][1];
+    const st = { ...(CARD_TEXT[look.text]?.[1] || {}), ...(look.anim ? { textAnim: look.anim } : {}), ...(look.fx ? { textFx: look.fx } : {}) };
+    if (Object.keys(st).length) s.st = st;
   }
 }
-function fillCardLook(li, b) {
-  const box = li.querySelector('.card-look');
-  if (!box) return;
-  const bg = box.querySelector('[data-f=lookBg]'), text = box.querySelector('[data-f=lookText]');
-  const list = state.style.bgType === 'media' ? state.mediaList : [];
-  bg.closest('label').hidden = list.length < 2;
-  bg.innerHTML = lookOptions(list).bg;
-  bg.value = b.look?.bg && list.some(m => mediaKey(m) === b.look.bg) ? b.look.bg : '';
-  text.value = b.look?.text || '';
-}
-const refreshCardLooks = () => {
-  cardsAllBar();
-  document.querySelectorAll('#blocks > li').forEach((li, i) => { if (state.blocks[i]) fillCardLook(li, state.blocks[i]); });
-};
 
 function audioTimes(text, buffer) {
   const ws = WT.words(text);
@@ -1069,33 +1096,13 @@ function renderBlocks(keepSeries = false) {
   if (!keepSeries && state.activeSeries) { state.activeSeries = null; markParts(); }
   blocksEl.innerHTML = '';
   state.blocks.forEach((b, i) => blocksEl.appendChild(b.type === 'quran' ? quranBlockEl(b, i) : b.type === 'zikr' ? zikrBlockEl(b, i) : hadithBlockEl(b, i)));
-  cardsAllBar();
+  renderCardLooks();
   fillBlockDurs();
   persist();
   refreshPreview();
 }
 
 function blockCommon(li, b, i) {
-  // 🎨 شكل الكارت ده
-  const look = document.createElement('div');
-  look.className = 'card-look';
-  look.innerHTML = `<b>🎨 شكل الكارت ده:</b> <label class="inline">الخلفية <select data-f="lookBg"></select></label> <label class="inline">الكلام <select data-f="lookText"><option value="">المعتاد</option>${Object.entries(CARD_TEXT).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></label>`;
-  li.appendChild(look);
-  fillCardLook(li, b);
-  const setLook = (k, v) => { b.look = { ...b.look, [k]: v }; if (!b.look.bg && !b.look.text) delete b.look; persist(); refreshPreview(); };
-  look.querySelector('[data-f=lookBg]').onchange = e => setLook('bg', e.target.value);
-  look.querySelector('[data-f=lookText]').onchange = e => setLook('text', e.target.value);
-  // ⏭️ الفاصل بين صوت الكارت ده واللي بعده
-  if (i < state.blocks.length - 1) {
-    const row = document.createElement('label');
-    row.className = 'inline gap-after';
-    row.title = 'الوقت بين آخر صوت في الكارت ده وأول صوت في اللي بعده';
-    row.innerHTML = '⏭️ الفاصل قبل الكارت اللي بعده <select data-f="gapAfter"><option value="">المعتاد</option><option value="0">لازق (من غير فاصل)</option><option value="0.2">٠٫٢ ثانية</option><option value="0.5">نص ثانية</option><option value="1">ثانية</option><option value="2">ثانيتين</option></select>';
-    const sel = row.querySelector('select');
-    sel.value = typeof b.gapAfter === 'number' ? String(b.gapAfter) : '';
-    sel.onchange = () => { if (sel.value === '') delete b.gapAfter; else b.gapAfter = Number(sel.value); persist(); refreshPreview(); };
-    li.appendChild(row);
-  }
   li.querySelector('[data-act=up]').disabled = i === 0;
   li.querySelector('[data-act=down]').disabled = i === state.blocks.length - 1;
   li.querySelector('[data-act=up]').onclick = () => move(i, -1);
@@ -4193,7 +4200,7 @@ function setMedia(file, append = false, secs = null) {
 let bgDragging = false; // وقت السحب ماينفعش القايمة تترسم من جديد (حساب المدة بيرسمها لوحده)
 function renderBgList() {
   if (bgDragging) return;
-  refreshCardLooks();
+  renderCardLooks();
   const list = state.mediaList;
   const ol = $('#bg-list');
   ol.innerHTML = '';
@@ -5520,6 +5527,7 @@ function setupSeries() {
 
 // ===== التنظيم: الخطوات وشريط الموبايل =====
 function showTab(name, scroll = true) {
+  if (name === 'look') renderCardLooks(); // أسماء الكروت ممكن تكون اتغيّرت
   document.querySelectorAll('#steps [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   document.querySelectorAll('.tab-panel').forEach(p => { p.hidden = p.dataset.panel !== name; });
   save('tab', name);
@@ -9137,4 +9145,5 @@ async function init() {
 init().catch(showError);
 
 // للاختبار من الكونسول
+setupCardLooks();
 window.__qcs = { hadithAudio, openTrim, setHadithAudio, renderBlocks, state, speech, buildProject, buildSegments, live, withProject, projectFromVideo, applyTimeRange, surahAlign };

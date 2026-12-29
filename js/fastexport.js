@@ -260,7 +260,8 @@ async function encodeProject(project, cfg, onProgress, onStage, own) {
     while (next + 1 < frames.length && frames[next + 1].from <= t + 1e-6) next++;
     const fr = frames[Math.max(0, next)];
     const age = fr && fr.seg.start != null ? t - fr.seg.start : null;
-    const animWin = fr?.seg.kind === 'bumper' || (fr?.seg.group?.scroll && style.ayahLayout === 'scroll') ? 9e9 : Math.max(style.textAnim ? ENTER_SECS : 0, style.cardTrans ? TRANS_SECS : 0);
+    const as = fr?.seg.st ? { ...style, ...fr.seg.st } : style;
+    const animWin = fr?.seg.kind === 'bumper' || (fr?.seg.group?.scroll && style.ayahLayout === 'scroll') ? 9e9 : Math.max(as.textAnim ? ENTER_SECS : 0, style.cardTrans ? TRANS_SECS : 0);
     const ls = fr?.seg.st ? { ...style, ...fr.seg.st } : style;
     const keyAnim = (!!ls.keyGlow || !!ls.handwrite || !!ls.player || !!ls.goldWrite) && !style.hideText && fr && age != null && fr.seg.kind !== 'bumper';
     const entering = (animWin > 0 && fr && fr.count == null && age != null && age >= 0 && age < animWin + 1 / FPS) || keyAnim;
