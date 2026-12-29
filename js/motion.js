@@ -594,7 +594,45 @@ export function buildKit(rand, ease) {
     ctx.restore();
   }
 
+  // 🖊️ رسم على السبورة: خطوط بتترسم واحد ورا التاني بقلم واحد. strokes = [[[x,y],…] أو {pts,color,width}], p من 0 لـ 1
+  function sketch(ctx, strokes, p, o) {
+    o = o || {};
+    const list = (strokes || []).map(s => (Array.isArray(s) ? { pts: s } : s)).filter(s => s && s.pts && s.pts.length > 1);
+    const lens = list.map(s => s.pts.reduce((a, q, i) => (i ? a + Math.hypot(q[0] - s.pts[i - 1][0], q[1] - s.pts[i - 1][1]) : 0), 0));
+    let left = lens.reduce((a, b) => a + b, 0) * cl(p), tip = null;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let k = 0; k < list.length && left > 0; k++) {
+      const s = list[k], w = num(o.wobble, 2);
+      const at = i => [s.pts[i][0] + (rand(k * 997 + i) - 0.5) * w, s.pts[i][1] + (rand(k * 991 + i + 13) - 0.5) * w];
+      ctx.strokeStyle = s.color || o.color || '#1b1b1b'; ctx.lineWidth = s.width || num(o.width, 7);
+      ctx.beginPath(); ctx.moveTo(...at(0));
+      for (let i = 1; i < s.pts.length && left > 0; i++) {
+        const [x0, y0] = at(i - 1), [x1, y1] = at(i), d = Math.hypot(s.pts[i][0] - s.pts[i - 1][0], s.pts[i][1] - s.pts[i - 1][1]) || 1, f = Math.min(1, left / d);
+        const end = [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f];
+        ctx.lineTo(...end); left -= d;
+        if (left <= 0) tip = end;
+      }
+      ctx.stroke();
+    }
+    if (tip && o.pen !== false) {
+      ctx.translate(tip[0], tip[1]); ctx.rotate(0.62);
+      ctx.fillStyle = '#2b2b2b'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(13, -28); ctx.lineTo(-13, -28); ctx.fill();
+      ctx.fillStyle = o.penColor || '#2f6fd6'; ctx.fillRect(-13, -170, 26, 142);
+    }
+    ctx.restore();
+  }
+  // أشكال جاهزة للرسم (بترجّع نقط)
+  const line = (...v) => { const out = []; for (let i = 0; i + 3 < v.length; i += 2) { const n = Math.max(2, Math.round(Math.hypot(v[i + 2] - v[i], v[i + 3] - v[i + 1]) / 14)); for (let k = i ? 1 : 0; k <= n; k++) out.push([v[i] + (v[i + 2] - v[i]) * k / n, v[i + 1] + (v[i + 3] - v[i + 1]) * k / n]); } return out; };
+  const oval = (x, y, rx, ry = rx, a0 = -1.6, a1 = a0 + TAU + 0.2) => Array.from({ length: 40 }, (_, i) => { const a = a0 + (a1 - a0) * i / 39; return [x + Math.cos(a) * rx, y + Math.sin(a) * ry]; });
+  // رجل عصاية: x,y = مركز الراس، r = نص قطرها، mood: 1 مبسوط / -1 زعلان
+  const stickman = (x, y, r, mood = 1) => [
+    oval(x, y, r), line(x - r * 0.36, y - r * 0.2, x - r * 0.3, y - r * 0.18), line(x + r * 0.3, y - r * 0.2, x + r * 0.36, y - r * 0.18),
+    mood < 0 ? oval(x, y + r * 0.55, r * 0.36, r * 0.22, 3.5, 5.9) : oval(x, y + r * 0.2, r * 0.4, r * 0.28, 0.6, 2.5),
+    line(x, y + r, x, y + r * 3.4), line(x - r * 1.25, y + r * 2.6, x, y + r * 1.55, x + r * 1.25, y + r * 2.55), line(x - r, y + r * 5.2, x, y + r * 3.4, x + r * 1.1, y + r * 5.2),
+  ];
+
   return {
+    sketch, line, oval, stickman,
     TAU, lerp, clamp: cl, shade, rgba, roundRect, fmt,
     paperBg, boil, jitter, cutout, paperPerson, torn, tape, halftone, scribble,
     person, cat, camel, bird, flock,

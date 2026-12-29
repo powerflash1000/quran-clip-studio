@@ -418,6 +418,7 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
       }
     }
   }
+  if (withAudio) applyCardGaps(segs, blocks);
   applyScript(segs);
   // ⏱ مزامنة الكلام: تقديم/تأخير الكتابة كلها بجزء من الثانية (موجب = الكتابة تتأخر) — مش على عدّاد الأذكار
   const off = Number(st.wordSync) || 0;
@@ -428,6 +429,32 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
 // «إملائي حديث»: بنبدّل نص العرض بعد ما توقيت الكلمات اتحسب على كلمات المصحف،
 
 // توقيت كلمات من الصوت نفسه (بيدوّر على الكلام والسكتات) للقرّاء اللي مالهمش توقيت دقيق — أدق من التقسيم على عدد الحروف
+// ⏭️ «الفاصل بعد الكارت»: الرقم اللي اخترته هو اللي بيتسمع فعلًا، فبنقص السكوت اللي في آخر صوت الكارت وأول صوت اللي بعده
+function applyCardGaps(segs, blocks) {
+  for (let j = 0; j + 1 < segs.length; j++) {
+    const cur = segs[j], next = segs[j + 1];
+    if (cur.bi == null || next.bi == null || cur.bi === next.bi) continue;
+    const g = blocks[cur.bi]?.gapAfter;
+    if (typeof g !== 'number') continue;
+    cur.gapAfter = g;
+    cur.noGap = g === 0;
+    cutSilence(cur, 'tail');
+    cutSilence(next, 'head');
+  }
+}
+function cutSilence(seg, side) {
+  const a = seg.audio;
+  if (!a || seg.counter) return;
+  const t = trimSilence(a, { pad: 0.03 });
+  if (t === a) return;
+  const head = t.trimStart || 0;
+  if (side === 'head') {
+    if (head <= 0) return;
+    seg.audio = sliceBuffer(a, head, a.duration);
+    if (seg.wordTimes) seg.wordTimes = seg.wordTimes.map(x => Math.max(0, x - head));
+  } else if (head + t.duration < a.duration) seg.audio = sliceBuffer(a, 0, head + t.duration);
+}
+
 function audioTimes(text, buffer) {
   const ws = WT.words(text);
   try {
@@ -979,6 +1006,17 @@ function renderBlocks(keepSeries = false) {
 }
 
 function blockCommon(li, b, i) {
+  // ⏭️ الفاصل بين صوت الكارت ده واللي بعده
+  if (i < state.blocks.length - 1) {
+    const row = document.createElement('label');
+    row.className = 'inline gap-after';
+    row.title = 'الوقت بين آخر صوت في الكارت ده وأول صوت في اللي بعده';
+    row.innerHTML = '⏭️ الفاصل قبل الكارت اللي بعده <select data-f="gapAfter"><option value="">المعتاد</option><option value="0">لازق (من غير فاصل)</option><option value="0.2">٠٫٢ ثانية</option><option value="0.5">نص ثانية</option><option value="1">ثانية</option><option value="2">ثانيتين</option></select>';
+    const sel = row.querySelector('select');
+    sel.value = typeof b.gapAfter === 'number' ? String(b.gapAfter) : '';
+    sel.onchange = () => { if (sel.value === '') delete b.gapAfter; else b.gapAfter = Number(sel.value); persist(); refreshPreview(); };
+    li.appendChild(row);
+  }
   li.querySelector('[data-act=up]').disabled = i === 0;
   li.querySelector('[data-act=down]').disabled = i === state.blocks.length - 1;
   li.querySelector('[data-act=up]').onclick = () => move(i, -1);

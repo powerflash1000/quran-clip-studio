@@ -72,7 +72,7 @@ export function buildTimeline(segments, { gap = 0.6, leadIn = 0.3, tail = 0.8, a
     const d = seg.audio ? seg.audio.duration : (seg.silence || 3);
     seg.start = t;
     seg.end = t + d;
-    t = seg.end + (seg.noGap ? 0 : gap);
+    t = seg.end + (seg.gapAfter ?? (seg.noGap ? 0 : gap)); // gapAfter: فاصل اختاره المستخدم بعد الكارت ده
   }
   const duration = (segments.length ? segments[segments.length - 1].end : 0) + tail;
   const n = Math.ceil(duration * SAMPLE_RATE);
