@@ -5,7 +5,7 @@
 import { getSettings, kvGet, kvSet } from './storage.js';
 import { RECITERS, setMqReciters, findReciter, isMq } from './reciters.js';
 import { SCHEMES, decode, bufferToWavBlob, loadAudio } from './audio.js';
-import { autoMarks } from './automark.js';
+import { autoMarks, findPauses } from './automark.js';
 import * as Q from './quran.js';
 
 const API = 'https://www.mp3quran.net/api/v3';
@@ -313,15 +313,46 @@ async function loadAyah(url) {
   if (!hasSurah(r, s)) throw mqErr(`${r.name} مالوش تسجيل لسورة ${Q.surah(s).ar} على mp3quran — اختار قارئ تاني.`);
   if (a === 0) {
     // أول آية في الفاتحة = البسملة لوحدها (برواية حفص)؛ ولو مش متاحة: أول ملف السورة لحد الآية ١
-    if (r.mq.hafs && r.mq.timed && hasSurah(r, 1)) { try { return await loadAudio([`mp3q:${id}/1/1`]); } catch { /* نكمّل */ } }
+    if (r.mq.hafs && r.mq.timed && hasSurah(r, 1)) { try { return onlyBasmala(await loadAudio([`mp3q:${id}/1/1`])); } catch { /* نكمّل */ } }
     const m = await surahMarks(r, s);
     if (m.lead.end < 1.2) throw mqErr(`${r.name}: مفيش بسملة منفصلة في تسجيل سورة ${Q.surah(s).ar} — شيل علامة «البسملة» من الكارت.`);
-    return cutFile(m.url, 0, m.lead.end + 0.1, m.last);
+    return onlyBasmala(await cutFile(m.url, 0, m.lead.end + 0.1, m.last));
   }
   const m = await surahMarks(r, s), x = m.rows[a - 1], nx = m.rows[a];
   if (!x) throw mqErr(`الآية ${a} مش موجودة في سورة ${Q.surah(s).ar}.`);
-  const end = Math.min(x.end + 0.2, nx ? Math.max(nx.start, x.end) : Infinity);
-  return cutFile(m.url, Math.max(0, x.start - (m.exact ? 0.04 : 0)), end, m.last);
+  // توقيت الموقع ساعات بييجي والصوت شغال، فبناخد حتة أوسع شوية ونقص عند أهدى نقطة جنب كل حد (عشان أول حرف مايتاكلش)
+  const t0 = Math.max(0, x.start - 0.4), t1 = x.end + 0.45;
+  const buf = await cutFile(m.url, t0, t1, m.last), at = v => v - t0;
+  const A = x.start < 0.05 ? 0 : quietest(buf, at(x.start) - 0.35, at(x.start) + 0.06, at(x.start) - 0.04);
+  const B = nx ? quietest(buf, at(x.end) - 0.06, Math.min(at(x.end) + 0.4, Math.max(at(nx.start) + 0.06, at(x.end))), at(x.end) + 0.1) : buf.duration;
+  return cutBuffer(buf, A, Math.max(0.2, B - A));
+}
+// قبل البسملة ساعات فيه استعاذة في نفس الحتة: بنقص عند الوقفة اللي بينهم (البسملة حوالي ٤٣٪ من كلام الاتنين)
+function onlyBasmala(buf) {
+  const D = buf.duration;
+  if (D < 5) return buf;
+  let best = null;
+  for (const p of findPauses(buf, 0, D, 0.2)) {
+    const left = D - p.to, k = left / (p.from + left);
+    if (left < 1.8 || k < 0.28 || k > 0.62) continue;
+    const v = Math.min(p.len, 1.2) - 2 * Math.abs(k - 0.43);
+    if (!best || v > best.v) best = { v, at: Math.max(p.from, p.to - 0.08) };
+  }
+  return best ? cutBuffer(buf, best.at, D - best.at) : buf;
+}
+// أهدى ٢٠ مللي في المدى [lo, hi]، والأقرب للمكان المتوقع لو الهدوء متساوي
+function quietest(buf, lo, hi, want) {
+  const sr = buf.sampleRate, d = buf.getChannelData(0), w = Math.round(sr * 0.02), h = w >> 1;
+  let sum = 0, best = Math.max(0, want), bv = Infinity;
+  for (let i = 0; i < d.length; i += 8) sum += d[i] * d[i];
+  const mean = Math.sqrt(sum / (d.length / 8)) || 1e-6;
+  for (let c = Math.max(h, Math.round(lo * sr)); c <= Math.min(d.length - h, hi * sr); c += h) {
+    let x = 0;
+    for (let i = c - h; i < c + h; i += 2) x += d[i] * d[i];
+    const v = Math.max(0.05, Math.sqrt(x / h) / mean) + 0.35 * Math.abs(c / sr - want);
+    if (v < bv) { bv = v; best = c / sr; }
+  }
+  return best;
 }
 SCHEMES.mp3q = loadAyah;
 
