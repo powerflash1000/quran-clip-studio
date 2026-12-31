@@ -694,6 +694,47 @@ export async function designFromMedia(src) {
   return out;
 }
 
+// 🔍 «حلّل وطبّق»: أسلوب الريل المرجعي (شكل الكلام والإيقاع والألوان) — مش نصه ولا صوت صاحبه
+const REEL_RULES = `أنت مخرج ريلز بتحلل فيديو مرجعي علشان صانع محتوى ديني يعمل فيديو بنفس الأسلوب على محتواه هو.
+- حلّل الأسلوب بس: إزاي الكلام بيظهر، حجمه ومكانه، الحركة، الإيقاع، الألوان، نوع الخلفية، وأداء الصوت (هادي/سريع/وقفات).
+- ماتنسخش نص الفيديو ولا اسم القناة. الافتتاحية: اقترح جملة قصيرة من عندك بنفس روح أول جملة، من غير آيات ولا أحاديث.
+- لو مش متأكد من حاجة سيبها "".
+رجّع JSON بس.`;
+export async function analyzeReel({ youtube, images = [], audio = null, anims = [] }) {
+  const c = mediaConfig();
+  if (!c) throw new Error('محتاج مفتاح Gemini (مجاني) — من ⚙️ الإعدادات ← ✨ مساعد الكتابة (اختار Gemini) أو 🔊 صوت Gemini');
+  const parts = [];
+  if (youtube) parts.push({ fileData: { fileUri: youtube } });
+  for (const im of images) parts.push({ inlineData: { mimeType: 'image/jpeg', data: im } });
+  if (audio) parts.push({ inlineData: { mimeType: 'audio/wav', data: audio } });
+  if (!parts.length) throw new Error('مفيش حاجة أحلّلها');
+  parts.push({ text: `حلّل الفيديو ورجّع JSON بالشكل ده:
+{"summary":"٢–٣ جمل بالعامية المصرية: ليه الفيديو ده شادد","hook":"جملة افتتاحية مقترحة (٢–٥ كلمات)","wordMode":"full|reveal|highlight|now3|now1","textSize":"small|medium|large","textZone":"top|middle|bottom","textAnim":"${anims.join('|')}|","palette":{"color1":"#hex خلفية","color2":"#hex خلفية تانية","textColor":"#hex","accent":"#hex"},"bgKeyword":"2-3 English words to search a similar background (no people)","delivery":"أداء الصوت في جملة بالعامية","reciter":"اسم القارئ لو معروف","tips":["لحد ٣ نصايح قصيرة علشان تعمل زيه"]}` });
+  let j;
+  try {
+    j = await geminiGenerate(c, { systemInstruction: { parts: [{ text: REEL_RULES }] }, contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json' } });
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error('الطلب ماوصلش لجوجل (النت). جرّب تاني.');
+    throw e;
+  }
+  return parseJson((j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(''));
+}
+
+// 🧹 تنضيف/إعادة صياغة كلام المتكلم (مش القرآن ولا الأحاديث — دول مابيتبعتوش هنا أصلًا)
+const TIDY_RULES = `أنت محرر كلام منطوق. هتاخد تفريغ كلام متكلم في فيديو ديني قصير.
+- ممنوع تغيّر أو تكمّل أو تحذف أي كلمة من آية قرآنية أو حديث أو دعاء مأثور جوه الكلام: انقلها زي ما هي حرف بحرف.
+- ماتضيفش معلومة أو حكم شرعي أو قصة من عندك.
+رجّع JSON بس: {"text":"…"}`;
+export async function tidySpeech(text, { rephrase = false } = {}) {
+  const c = mediaConfig();
+  if (!c) throw new Error('محتاج مفتاح Gemini (مجاني) في ⚙️ الإعدادات');
+  const task = (rephrase ? 'أعد صياغة الكلام ده بأسلوب أوضح وأقصر بنفس المعنى ونفس اللهجة' : 'نضّف الكلام ده: شيل التهتهة والتكرار وكلمات الحشو (يعني، آه، امم) بس، من غير ما تغيّر الصياغة') + `:\n«${String(text).slice(0, 8000)}»`;
+  const j = await geminiGenerate(c, { systemInstruction: { parts: [{ text: TIDY_RULES }] }, contents: [{ role: 'user', parts: [{ text: task }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.3 } });
+  const out = String(parseJson((j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('')).text || '').trim();
+  if (!out) throw new Error('مارجعش نص — جرّب تاني');
+  return out;
+}
+
 // ٢) «ولّد موشن»: الموديل بيكتب كود Canvas للطبقة المتحركة — ناس وحيوانات ومشاهد وأرقام ولافتات مسموحة (طلب المالك 2026-12-15).
 // الممنوع بس: كتابة أو رسم النص الديني نفسه (البرنامج بيكتبه من المصدر)، وتصوير الله أو الأنبياء أو الصحابة أو الملائكة.
 // 🧰 الموديل عنده مكتبة kit جاهزة جوه الصندوق المعزول (motion.js ← buildKit): شخصيات وحيوانات ومناظر وعدّادات متظبطة ومتجرّبة.
