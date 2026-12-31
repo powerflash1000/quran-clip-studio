@@ -63,7 +63,13 @@ export function customReciter(folder) {
   return { id: 'custom:' + folder, name: 'مخصص: ' + folder, everyayah: folder };
 }
 
+// 📥 قرّاء mp3quran.net (بتتملي من js/mp3quran.js): { id: 'mq:<رقم المصحف>', name, mq: { id, server, surahs, hafs, timed } }
+export let MQ_RECITERS = [];
+export function setMqReciters(list) { MQ_RECITERS = list; }
+export const isMq = id => String(id || '').startsWith('mq:');
+
 export function findReciter(id) {
+  if (isMq(id)) return MQ_RECITERS.find(r => r.id === id) || { id, name: 'قارئ من mp3quran', mq: { id: Number(id.slice(3)) } };
   if (id && id.startsWith('custom:')) return customReciter(id.slice(7));
   return RECITERS.find(r => r.id === id) || RECITERS[0];
 }
@@ -72,6 +78,7 @@ const pad3 = n => String(n).padStart(3, '0');
 
 // كل الروابط المحتملة لملف آية، بالترتيب
 export function ayahAudioUrls(reciter, surah, ayah, globalAyah) {
+  if (reciter.mq) return [`mp3q:${reciter.mq.id}/${surah}/${ayah}`];
   const urls = [];
   if (reciter.everyayah) {
     urls.push(`https://everyayah.com/data/${reciter.everyayah}/${pad3(surah)}${pad3(ayah)}.mp3`);
@@ -83,3 +90,6 @@ export function ayahAudioUrls(reciter, surah, ayah, globalAyah) {
   }
   return urls;
 }
+
+// البسملة قبل السورة: أول آية في الفاتحة، ومع قرّاء mp3quran رقمها ٠ من نفس السورة (js/mp3quran.js بيختار منين)
+export const basmalaUrls = (reciter, surah) => (reciter.mq ? [`mp3q:${reciter.mq.id}/${surah}/0`] : ayahAudioUrls(reciter, 1, 1, 1));

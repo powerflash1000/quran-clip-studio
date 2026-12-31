@@ -19,6 +19,8 @@ export const SOURCES = [
         note: 'رخصة CC BY 4.0.', credit: '' },
       { name: 'تلاوات EveryAyah.com', status: 'personal', inApp: true, url: 'https://everyayah.com/',
         note: 'مفيش رخصة منشورة للتسجيلات، وبعضها عليه Claim في يوتيوب. أأمن حاجة تلاوتك أنت (🎧 اقرا ورا الشيخ).', credit: 'التلاوة: EveryAyah.com' },
+      { name: 'تلاوات mp3quran.net', status: 'cond', inApp: true, url: 'https://www.mp3quran.net/',
+        note: 'الموقع كاتب إن مواده وروابطه متاحة لأي زائر أو مطور، لكن بعض التسجيلات ممكن يجيلها Claim في يوتيوب من أصحابها. اكتب اسم القارئ والرواية.', credit: 'التلاوة: mp3quran.net' },
       { name: 'QuranicAudio.com', status: 'personal', url: 'https://quranicaudio.com/about',
         note: 'مكتوب عندهم: للاستخدام الشخصي.', credit: '' },
     ],

@@ -2,6 +2,7 @@
 // صوت الشيخ للتعلّم بس — مش بيدخل في الملف. مفيش ذكاء اصطناعي ولا تحويل أصوات: الصوت صوتك أنت، والمؤثرات معالجة صوت عادية (EQ/ضغط/صدى).
 import * as Q from './quran.js';
 import { findReciter, ayahAudioUrls } from './reciters.js';
+import * as MQ from './mp3quran.js';
 import { startRecording, decode, bufferToWavBlob, micError, SILENT_PEAK, silentMsg } from './audio.js';
 import { load, save, getSettings, setSettings } from './storage.js';
 import * as AL from './audiolib.js';
@@ -114,6 +115,7 @@ const segTakes = () => (S.takes[S.segs[S.i]?.key] ||= []);
 const chosen = key => { const L = S.takes[key] || []; return L.find(t => t.star) || L[L.length - 1] || null; };
 
 function stopAll() {
+  S.tk = null; // صوت لسه بيتحمّل: مايشتغلش بعد كده
   if (S.player) { S.player.onended = S.player.onerror = null; S.player.pause(); S.player = null; }
   if (S.src) { try { S.src.stop(); } catch { /* */ } S.src = null; }
 }
@@ -133,12 +135,18 @@ function autoTrim(buf) {
 }
 
 // ===== صوت الشيخ =====
-function listen() {
+async function listen() {
   if (S.rec) return;
   stopAll();
   const seg = S.segs[S.i], u = S.units[seg.ui];
   const r = findReciter($('#rs-reciter').value);
-  const urls = ayahAudioUrls(r, u.s, u.a, Q.globalAyah(u.s, u.a));
+  let urls = ayahAudioUrls(r, u.s, u.a, Q.globalAyah(u.s, u.a));
+  if (r.mq) {
+    const at = S.i, tk = S.tk = {};
+    status('⏳ بيجيب صوت الآية…');
+    try { urls = await MQ.playable(urls); } catch (e) { status('⚠️ ' + e.message, true); return; }
+    if (S.tk !== tk || S.i !== at || S.rec) return; // وقّفته أو اتنقلت لحتة تانية
+  }
   let k = 0;
   const next = () => {
     if (k >= urls.length) { status('⚠️ مقدرتش أشغّل صوت الشيخ — جرّب قارئ تاني من فوق، أو سجّل من غير ما تسمع.', true); return; }
@@ -307,8 +315,9 @@ async function init() {
   for (let a = from; a <= to; a++) S.units.push({ s: b.surah, a, text: Q.ayahText(b.surah, a) });
   $('#rs-title').textContent = `🎛️ استوديو التسجيل — سورة ${s.ar} ${from === to ? `الآية ${N(from)}` : `${N(from)}–${N(to)}`}`;
   const style = load('lastStyle', {}) || {};
-  const { RECITERS } = await import('./reciters.js');
-  $('#rs-reciter').innerHTML = RECITERS.filter(r => r.everyayah || r.islamic).map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+  if (!MQ.savedList()) await MQ.loadList().catch(() => {});
+  const rs = await import('./reciters.js'), RECITERS = [...rs.RECITERS, ...rs.MQ_RECITERS];
+  $('#rs-reciter').innerHTML = RECITERS.filter(r => r.everyayah || r.islamic || r.mq).map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
   $('#rs-reciter').value = style.reciter && RECITERS.some(r => r.id === style.reciter) ? style.reciter : $('#rs-reciter').value;
   $('#rs-name').value = getSettings().myName || '';
   const fxSaved = load('recFx', null); if (fxSaved?.fx) { S.fx = { ...FX_PRESETS.studio, ...fxSaved.fx }; S.preset = fxSaved.preset || 'custom'; }
