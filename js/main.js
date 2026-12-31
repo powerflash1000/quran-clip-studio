@@ -8710,7 +8710,185 @@ function renderDesign(spec) {
     <div class="btn-row"><button class="btn primary" type="button" id="ref-design-use">✨ ولّد موشن بالستايل ده للمحتوى بتاعي</button></div>`;
   box.hidden = false;
 }
+// ===== 🔍 حلّل وطبّق: نقيس من الملف (المدة وتبديل المشاهد) + Gemini يفهم الأسلوب ← قايمة تختار منها وتطبّق =====
+async function measureReel(file) {
+  const v = document.createElement('video');
+  v.muted = true; v.preload = 'auto'; v.src = URL.createObjectURL(file);
+  const wait = (ev, ms = 4000) => new Promise(res => { v.addEventListener(ev, res, { once: true }); setTimeout(res, ms); });
+  try {
+    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('مقدرتش أقرا الفيديو ده — جرّب MP4')); });
+    if (!Number.isFinite(v.duration)) { v.currentTime = 1e9; await wait('timeupdate'); }
+    const dur = v.duration, step = Math.max(0.4, Math.min(dur, 60) / 120);
+    const small = Object.assign(document.createElement('canvas'), { width: 24, height: 42 }), sg = small.getContext('2d', { willReadFrequently: true });
+    const big = document.createElement('canvas'), k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+    big.width = Math.round(v.videoWidth * k) || 360; big.height = Math.round(v.videoHeight * k) || 640;
+    const shots = [0.03, 0.18, 0.34, 0.5, 0.66, 0.82, 0.96].map(f => f * dur), images = [];
+    let prev = null, cuts = 0, lastCut = 0, si = 0;
+    for (let t = 0.05; t < Math.min(dur, 60); t += step) {
+      v.currentTime = t; await wait('seeked', 3000);
+      sg.drawImage(v, 0, 0, 24, 42);
+      const d = sg.getImageData(0, 0, 24, 42).data;
+      if (prev) { let diff = 0; for (let i = 0; i < d.length; i += 4) diff += Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2]); if (diff / (d.length / 4) / 3 > 34 && t - lastCut > 0.7) { cuts++; lastCut = t; } }
+      prev = d;
+      if (si < shots.length && t >= shots[si]) { big.getContext('2d').drawImage(v, 0, 0, big.width, big.height); images.push(big.toDataURL('image/jpeg', 0.8).split(',')[1]); si++; }
+    }
+    return { dur, shot: cuts ? Math.min(dur, 60) / (cuts + 1) : 0, cuts, images };
+  } finally { URL.revokeObjectURL(v.src); }
+}
+const ANA_SIZE = { small: 62, medium: 78, large: 94 };
+const ANA_ZONE = { top: ['top', 'فوق'], middle: ['', 'النص'], bottom: ['bottom', 'تحت'] };
+const ANA_WORDS = { full: 'الآية كلها مرة واحدة', reveal: 'كلمة كلمة مع التلاوة', highlight: 'تظليل الكلمة الحالية', now3: 'كلمتين تلاتة بس', now1: 'كلمة واحدة' };
+let anaUndo = null;
+async function analyzeAndApply(src) {
+  const st = $('#ana-status'), out = $('#ana-out');
+  if (!LLM.canReadMedia()) { st.textContent = '🔑 محتاج مفتاح Gemini (مجاني): ⚙️ الإعدادات ← ✨ مساعد الكتابة (Gemini) أو 🔊 صوت Gemini'; return; }
+  out.hidden = true;
+  try {
+    let m = null, media = { youtube: src.youtube };
+    if (src.file) {
+      st.textContent = '⏳ بيقيس المدة وتبديل المشاهد…';
+      m = await measureReel(src.file);
+      const a = await mediaFromFile(src.file);
+      media = { images: m.images, audio: a.audio };
+    }
+    st.textContent = '⏳ Gemini بيتفرج ويسمع…';
+    const r = await LLM.analyzeReel({ ...media, anims: Object.keys(TEXT_ANIM).filter(Boolean) });
+    showAnalysis(r || {}, m);
+    st.textContent = '✅ خلص — علّم على اللي عايزه ودوس «طبّق».';
+  } catch (e) { st.textContent = '❌ ' + e.message; }
+}
+function showAnalysis(r, m) {
+  const items = [];
+  const add = (label, value, apply, on = true) => items.push({ label, value, apply, on });
+  if (r.hook) add('🪝 الافتتاحية', r.hook, s => { s.intro = String(r.hook).slice(0, 60); }, false);
+  if (ANA_WORDS[r.wordMode]) add('✍️ ظهور الكلام', ANA_WORDS[r.wordMode], s => { s.wordMode = r.wordMode; });
+  if (ANA_SIZE[r.textSize]) add('🔠 حجم الخط', { small: 'صغير', medium: 'متوسط', large: 'كبير' }[r.textSize], s => { s.textSize = ANA_SIZE[r.textSize]; });
+  if (ANA_ZONE[r.textZone]) add('📐 مكان الكلام', ANA_ZONE[r.textZone][1], s => { s.textZone = ANA_ZONE[r.textZone][0]; });
+  if (r.textAnim && TEXT_ANIM[r.textAnim]) add('🎬 حركة الكلام', TEXT_ANIM[r.textAnim].name || TEXT_ANIM[r.textAnim], s => { s.textAnim = r.textAnim; });
+  if (m?.shot) add('🖼️ تبديل الخلفية', `كل ${Q.arabicNum(Math.max(1, Math.round(m.shot)))} ثانية تقريبًا (${Q.arabicNum(m.cuts)} تبديلة)`, s => { s.bgSwitch = 'seconds'; s.bgEvery = Math.max(1, Math.round(m.shot)); });
+  const hex = x => /^#[0-9a-f]{6}$/i.test(x || '');
+  const pal = Object.fromEntries(Object.entries(r.palette || {}).filter(([k, v]) => ['color1', 'color2', 'textColor', 'accent'].includes(k) && hex(v)));
+  if (Object.keys(pal).length) add('🎨 الألوان', pal, s => { Object.assign(s, pal); if (s.bgType === 'color') s.bgType = 'gradient'; }, false);
+  const rc = r.reciter ? matchReciter(r.reciter) : null;
+  if (rc) add('🎙️ القارئ', rc.name, s => { s.reciter = rc.id; }, false);
+  const out = $('#ana-out');
+  out.hidden = false;
+  out.innerHTML = `<p class="ana-sum"></p><div class="ana-items"></div><ul class="ana-notes"></ul>
+    <div class="btn-row"><button class="btn primary" type="button" id="ana-apply">✨ طبّق على محتواي</button><button class="btn ghost" type="button" id="ana-undo" hidden>↩ رجّع زي ما كان</button>${r.bgKeyword ? '<button class="btn" type="button" id="ana-bg">🔎 خلفيات زيه</button>' : ''}</div>`;
+  out.querySelector('.ana-sum').textContent = r.summary || '';
+  for (const it of items) {
+    const row = document.createElement('label');
+    row.className = 'check';
+    row.innerHTML = '<input type="checkbox"> <b></b> <span></span>';
+    row.querySelector('input').checked = it.on;
+    row.querySelector('input').onchange = e => { it.on = e.target.checked; };
+    row.querySelector('b').textContent = it.label + ':';
+    const val = row.querySelector('span');
+    if (typeof it.value === 'object') for (const c of Object.values(it.value)) { const sw = document.createElement('i'); sw.className = 'swatch'; sw.style.background = c; val.appendChild(sw); }
+    else val.textContent = it.value;
+    out.querySelector('.ana-items').appendChild(row);
+  }
+  const notes = [m && `⏱ مدة الفيديو: ${fmtDur(m.dur)} — اختار آيات على قدها`, r.delivery && `🎤 الأداء: ${r.delivery}`, ...(Array.isArray(r.tips) ? r.tips.slice(0, 3).map(t => `💡 ${t}`) : [])].filter(Boolean);
+  for (const n of notes) { const li = document.createElement('li'); li.textContent = n; out.querySelector('.ana-notes').appendChild(li); }
+  const done = () => { applyStyleToInputs(); persist(); refreshPreview(); refreshPublish(true); };
+  $('#ana-apply').onclick = () => {
+    const picked = items.filter(x => x.on);
+    if (!picked.length) return;
+    anaUndo = { ...state.style };
+    for (const it of picked) it.apply(state.style);
+    done(); $('#ana-undo').hidden = false;
+    $('#ana-status').textContent = `✅ اتطبّق ${Q.arabicNum(picked.length)} — شوف المعاينة.`;
+  };
+  $('#ana-undo').onclick = () => { if (!anaUndo) return; state.style = anaUndo; anaUndo = null; done(); $('#ana-undo').hidden = true; $('#ana-status').textContent = '↩ رجع زي ما كان.'; };
+  if ($('#ana-bg')) $('#ana-bg').onclick = () => { $('#dlg-ref').close(); openStock(String(r.bgKeyword).slice(0, 60)); };
+}
+function setupAnalyze() {
+  $('#ana-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) analyzeAndApply({ file: f }); };
+  $('#ana-link').onclick = () => {
+    const url = $('#ref-url').value.trim();
+    if (!/youtu\.?be/.test(url)) { $('#ana-status').textContent = 'اللينك بيشتغل ليوتيوب بس. لفيسبوك وتيك توك وإنستجرام: احفظ الفيديو وارفعه.'; return; }
+    analyzeAndApply({ youtube: url });
+  };
+  $('#ana-rec').onclick = () => { if (refRecFile) analyzeAndApply({ file: refRecFile }); else $('#ana-status').textContent = 'سجّل جزء من الشاشة الأول من «🎨 اعمل زيه» تحت.'; };
+}
+
+// ===== 📝 الكلام والصوت من الفيديو المرجعي =====
+let trOriginal = '', trQuran = [], trFile = null;
+async function transcribeRef(src) {
+  const st = $('#tr-status');
+  if (!LLM.canReadMedia()) { st.textContent = '🔑 محتاج مفتاح Gemini (مجاني): ⚙️ الإعدادات ← ✨ مساعد الكتابة (Gemini) أو 🔊 صوت Gemini'; return; }
+  trFile = src.file || null;
+  $('#tr-save-audio').hidden = !trFile;
+  $('#tr-out').hidden = true;
+  st.textContent = '⏳ بيسمع ويكتب الكلام…';
+  try {
+    const r = await LLM.extractMedia(src.file ? await mediaFromFile(src.file) : src);
+    const speech = [], hadith = [];
+    trQuran = [];
+    for (const it of r.items) {
+      const fr = Q.findFragments(it.text);
+      // الآيات بتتاخد من المصحف مش من التفريغ، ومابتدخلش في التنضيف
+      if (it.type === 'quran' || (fr.frags.length && fr.rest <= 4)) { trQuran.push(...fr.frags); if (!fr.frags.length) speech.push(`[آية مش متأكد منها: ${it.text}]`); }
+      else if (it.type === 'hadith') hadith.push(it.text);
+      else speech.push(it.text);
+    }
+    trOriginal = speech.join('\n');
+    $('#tr-out').hidden = false;
+    $('#tr-text').value = trOriginal;
+    $('#tr-quran').textContent = trQuran.length ? '📖 آيات (من المصحف): ' + trQuran.map(f => `${Q.surah(f.s).ar} ${Q.arabicNum(f.a)}`).join('، ') : '';
+    $('#tr-quran-add').hidden = !trQuran.length;
+    $('#tr-hadith').textContent = hadith.length ? '⚠️ فيه حديث (ماتعدّلش فيه، وراجع درجته من «＋ حديث»): ' + hadith.join(' | ') : '';
+    st.textContent = '✅ الكلام اتكتب — عدّله بإيدك أو دوس «🧹».';
+  } catch (e) { st.textContent = '❌ ' + e.message; }
+}
+async function tidyRef(rephrase) {
+  const st = $('#tr-status'), box = $('#tr-text'), text = box.value.trim();
+  if (!text) return;
+  st.textContent = rephrase ? '⏳ بيصيغ من جديد…' : '⏳ بينضّف…';
+  try {
+    box.value = await LLM.tidySpeech(text, { rephrase });
+    st.textContent = '✅ خلص — راجعه قبل ما تستخدمه («↩ الأصلي» بيرجّع كلام المتكلم).';
+  } catch (e) { st.textContent = '❌ ' + e.message; }
+}
+function addRefBlocks(blocks, msg) {
+  state.blocks.push(...blocks);
+  renderBlocks(); persist(); refreshPreview(); refreshPublish(true);
+  $('#tr-status').textContent = msg;
+}
+function setupTranscribe() {
+  $('#tr-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) transcribeRef({ file: f }); };
+  $('#tr-link').onclick = () => {
+    const url = $('#ref-url').value.trim();
+    if (!/youtu\.?be/.test(url)) { $('#tr-status').textContent = 'اللينك بيشتغل ليوتيوب بس. لفيسبوك وتيك توك وإنستجرام: احفظ الفيديو وارفعه.'; return; }
+    transcribeRef({ youtube: url });
+  };
+  $('#tr-clean').onclick = () => tidyRef(false);
+  $('#tr-rephrase').onclick = () => tidyRef(true);
+  $('#tr-orig').onclick = () => { $('#tr-text').value = trOriginal; };
+  $('#tr-copy').onclick = () => navigator.clipboard?.writeText($('#tr-text').value).then(() => { $('#tr-status').textContent = '📋 اتنسخ'; });
+  $('#tr-add').onclick = () => {
+    const text = $('#tr-text').value.trim();
+    if (!text) return;
+    const b = newCustomBlock();
+    b.text = text; b.label = '';
+    b.seconds = estimateSeconds(text);
+    addRefBlocks([b], '➕ اتضاف كارت نص — تقدر تولّد له صوتك من تاب المحتوى.');
+  };
+  $('#tr-quran-add').onclick = () => addRefBlocks(trQuran.map(f => { const q = newQuranBlock(f.s, f.a, f.a); if (!f.whole) q.part = { w1: f.w1, w2: f.w2 }; return q; }), '➕ الآيات اتضافت بنص المصحف وبصوت القارئ.');
+  $('#tr-save-audio').onclick = async () => {
+    const st = $('#tr-status');
+    if (!trFile) return;
+    try {
+      const buffer = await decode(await trFile.arrayBuffer());
+      const id = await AL.addClip({ name: `صوت مرجعي — ${trFile.name}`, kind: 'upload', text: '', voice: '', dur: buffer.duration, blob: bufferToWavBlob(buffer) });
+      st.textContent = id ? '📚 الصوت اتحفظ في «مكتبة الأصوات» — من هناك «✂️ قص حتة». خلي بالك من حقوق صوت غيرك.' : '⚠️ ماتحفظش (المساحة مليانة؟)';
+    } catch { st.textContent = '⚠️ مقدرتش أطلّع الصوت من الملف ده.'; }
+  };
+}
+
 function setupRefDesign() {
+  setupTranscribe();
+  setupAnalyze();
   $('#ref-rec').onclick = async () => {
     const st = $('#ref-rec-status');
     const fr = $('#ref-frame'), shown = !$('#ref-player').hidden && fr?.getBoundingClientRect();
