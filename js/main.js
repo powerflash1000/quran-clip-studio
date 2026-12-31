@@ -1,5 +1,5 @@
 import * as Q from './quran.js';
-import { RECITERS, findReciter, customReciter, ayahAudioUrls } from './reciters.js';
+import { RECITERS, MQ_RECITERS, findReciter, customReciter, ayahAudioUrls, basmalaUrls, isMq } from './reciters.js';
 import { COLLECTIONS, collection, getHadith, searchHadith, searchHadithAll, findFamous, extractMatn, assessGrade } from './hadith.js';
 import { openMic, micMeter, micError, SILENT_PEAK, silentMsg } from './audio.js';
 import { loadAudio, decode, buildTimeline, startRecording, trimSilence, bufferToWavBlob, sliceBuffer, enhanceVoice, ENHANCE_PRESETS, REC_FX } from './audio.js';
@@ -169,6 +169,7 @@ function wireSplit(b, f, act) {
 
 async function buildSegments(withAudio, onProgress, blocks = state.blocks, series = state.activeSeries) {
   const st = playStyle();
+  if (isMq(st.reciter) && !findReciter(st.reciter).mq.server) { try { await MQ.loadList(); } catch { /* الرسالة هتظهر عند تحميل الصوت */ } }
   const reciter = findReciter(st.reciter);
   // توقيت الكلمات بيتحسب كمان مع «✨ الكلمة المفتاحية» عشان تنوّر في لحظة نطقها بالظبط
   const wordSync = (st.wordMode && st.wordMode !== 'full') || !!st.keyGlow || !!st.handwrite || !!st.player || !!st.goldWrite
@@ -199,7 +200,7 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
         if (withBasmala) {
           segs.push(rec
             ? { kind: 'basmala', text: Q.BASMALA, sub: '', label: `سورة ${s.ar}`, footer, audio: pieces?.[0] || null, silence: 3, custom: true, noGap: true, fx: true }
-            : { kind: 'basmala', qs: 1, qa: 1, text: Q.BASMALA, sub: '', label: `سورة ${s.ar}`, footer, audioUrls: ayahAudioUrls(reciter, 1, 1, 1), fx: true });
+            : { kind: 'basmala', qs: 1, qa: 1, text: Q.BASMALA, sub: '', label: `سورة ${s.ar}`, footer, audioUrls: basmalaUrls(reciter, b.surah), fx: true });
           u++;
         }
         // جزء من آية (كلمات معيّنة): بيتقص من صوت القارئ بتوقيت الكلمات
@@ -400,7 +401,7 @@ async function buildSegments(withAudio, onProgress, blocks = state.blocks, serie
             s.wordSource = exact ? (qc.align ? 'quran-align' : 'Quran.com') : 'من الصوت';
           }
         } catch (e) {
-          if (s.part && /توقيت كلمات/.test(e.message)) throw e;
+          if (e.mq || (s.part && /توقيت كلمات/.test(e.message))) throw e;
           const err = new Error(`تعذر تحميل تلاوة ${s.label}.\nجرّب قارئ تاني، أو اضبط «رابط الوسيط» من الإعدادات.`);
           err.cause = e;
           throw err;
@@ -1125,6 +1126,7 @@ function renderBlocks(keepSeries = false) {
   state.blocks.forEach((b, i) => blocksEl.appendChild(b.type === 'quran' ? quranBlockEl(b, i) : b.type === 'zikr' ? zikrBlockEl(b, i) : hadithBlockEl(b, i)));
   renderCardLooks();
   fillBlockDurs();
+  reciterNote();
   persist();
   refreshPreview();
 }
@@ -1445,7 +1447,7 @@ function setupRecTimeline() {
 }
 
 // ===== 📥 قرّاء أكتر من mp3quran.net =====
-let mqPick = null;
+let mqPick = null, mqWant = null; // mqWant: القارئ اللي يتعلّم عليه أول ما الشباك يفتح
 async function openMp3q(b, onPick) {
   const dlg = $('#dlg-mp3q');
   const sur = Q.surah(b.surah);
@@ -1456,7 +1458,10 @@ async function openMp3q(b, onPick) {
   $('#mq-close').onclick = () => { $('#mq-audio').pause(); dlg.close(); };
   dlg.showModal();
   let all;
+  const want = mqWant; mqWant = null;
   try { all = await MQ.moshafsFor(b.surah); } catch (e) { $('#mq-sum').textContent = '❌ ' + e.message; return; }
+  const wi = want ? all.findIndex(m => m.moshafId === want) : -1;
+  if (wi >= 0) { $('#mq-q').value = all[wi].reciter; $('#mq-new').checked = false; $('#mq-timed').checked = false; if (!all[wi].hafs) $('#mq-hafs').checked = false; }
   const render = () => {
     const q = $('#mq-q').value.trim().replace(/[أإآ]/g, 'ا');
     const list = all.filter(m => (!$('#mq-new').checked || !m.known) && (!$('#mq-hafs').checked || m.hafs) && (!$('#mq-timed').checked || m.timed)
@@ -1499,6 +1504,7 @@ async function openMp3q(b, onPick) {
     } catch (e) { $('#mq-status').textContent = '❌ ' + e.message; showError(e); } finally { btn.disabled = false; }
   };
   render();
+  if (wi >= 0) { $('#mq-list').value = wi; pick(); }
 }
 
 // ===== تلاوة من ملف (قارئ مش في القايمة) =====
@@ -1800,13 +1806,18 @@ function flBeep() {
   } catch { /* مش مهم */ }
 }
 
-function flListen() {
+async function flListen() {
   if (follow.rec) return;
   flStopAudio();
   const u = follow.units[follow.i];
-  const urls = ayahAudioUrls(follow.reciter, u.s, u.a, Q.globalAyah(u.s, u.a));
   const p = new Audio();
   follow.player = p;
+  let urls = ayahAudioUrls(follow.reciter, u.s, u.a, Q.globalAyah(u.s, u.a));
+  if (follow.reciter.mq) {
+    flState('⏳ بيجيب صوت الآية…');
+    try { urls = await MQ.playable(urls); } catch { urls = []; }
+    if (follow?.player !== p) return; // اتقفل أو اتنقل لآية تانية
+  }
   let k = 0;
   const tryNext = () => {
     if (k >= urls.length) { follow.player = null; flState('⚠️ مقدرتش أشغّل صوت الشيخ (النت أو القارئ) — تقدر تسجّل من غير ما تسمع.'); return; }
@@ -2073,7 +2084,7 @@ function projectCredits() {
     const own = quran.filter(b => b.rec?.own), file = quran.filter(b => b.rec && !b.rec.own);
     if (own.length) out.add(`التلاوة: ${[...new Set(own.map(b => b.rec.name))].join('، ')}`);
     if (file.length) out.add(`التلاوة: ${[...new Set(file.map(b => b.rec.name || 'قارئ'))].join('، ')}`);
-    if (quran.some(b => !b.rec)) out.add(`التلاوة: ${findReciter(state.style.reciter).name} (EveryAyah.com)`);
+    if (quran.some(b => !b.rec)) out.add(`التلاوة: ${findReciter(state.style.reciter).name} (${isMq(state.style.reciter) ? 'mp3quran.net' : 'EveryAyah.com'})`);
     const tr = Q.tafsirInfo(state.style.translation);
     if (tr && state.style.showTranslation) out.add(`${tr.name}: ${tr.by}`);
   }
@@ -3712,14 +3723,51 @@ function renderReciters() {
   const timed = r => WT.alignFolder(r) || r.qurancom;
   let html = sorted.map(r => `<option value="${r.id}">${favs.includes(r.id) ? '★ ' : ''}${r.name}${timed(r) ? ' ⏱️' : ''}</option>`).join('');
   if (st.reciter.startsWith('custom:')) html = `<option value="${st.reciter}">${findReciter(st.reciter).name}</option>` + html;
+  // 📥 قرّاء mp3quran.net: كلهم في نفس القايمة (المفضّل منهم فوق مع الباقي)
+  const mqOpt = r => `<option value="${r.id}">${favs.includes(r.id) ? '★ ' : ''}${escapeHtml(r.name)}${r.mq.surahs ? ` — ${Q.arabicNum(r.mq.surahs.length)} سورة` : ''}${r.mq.timed ? '' : ' — من غير توقيت'}</option>`;
+  const q = plainName($('#reciter-q').value), hit = r => !q || plainName(r.name).includes(q);
+  const known = r => r.id === st.reciter || hit(r);
+  if (q) html = RECITERS.filter(known).map(r => `<option value="${r.id}">${favs.includes(r.id) ? '★ ' : ''}${r.name}${timed(r) ? ' ⏱️' : ''}</option>`).join('');
+  const mqFav = MQ_RECITERS.filter(r => favs.includes(r.id) && hit(r)), mq = MQ_RECITERS.filter(r => !favs.includes(r.id) && known(r));
+  if (isMq(st.reciter) && !MQ_RECITERS.some(r => r.id === st.reciter)) html = `<option value="${st.reciter}">⏳ ${findReciter(st.reciter).name}</option>` + html;
+  html = mqFav.map(mqOpt).join('') + html;
+  if (mq.length) html += `<optgroup label="📥 من mp3quran.net (${Q.arabicNum(mq.length)} تلاوة)">${mq.map(mqOpt).join('')}</optgroup>`;
+  $('#reciter-n').textContent = q ? (mqFav.length + mq.length + RECITERS.filter(hit).length ? '' : 'مفيش قارئ بالاسم ده') : '';
+  reciterNote();
   sel.innerHTML = html;
   sel.value = st.reciter;
   $('#fav').textContent = favs.includes(st.reciter) ? '★' : '☆';
   $('#fav').classList.toggle('active', favs.includes(st.reciter));
 }
 
+const plainName = s => String(s || '').replace(/[\u064B-\u065F\u0670]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/عبد\s+/g, 'عبد').replace(/\s+/g, ' ').trim();
+
+// سطر تحت القايمة لقارئ من mp3quran: ليه توقيت ولا لأ، ورواية إيه، والسور الناقصة في كروتك
+function reciterNote() {
+  const r = findReciter(state.style.reciter), el = $('#reciter-note');
+  $('#reciter-fix').hidden = !r.mq;
+  if (!r.mq?.server) { el.textContent = ''; return; }
+  const miss = [...new Set(state.blocks.filter(b => b.type === 'quran' && !b.rec && !MQ.hasSurah(r, b.surah)).map(b => Q.surah(b.surah).ar))];
+  el.textContent = [
+    miss.length ? `⚠️ مالوش تسجيل لسورة ${miss.join('، ')} — اختار قارئ تاني للكروت دي.` : '',
+    r.mq.timed ? '✅ ليه توقيت آيات جاهز، فكل آية بتنزل لوحدها.' : 'ℹ️ مالوش توقيت جاهز: البرنامج بيحمّل السورة ويدوّر على الآيات بنفسه، فاسمعها قبل التصدير.',
+    r.mq.hafs ? '' : '⚠️ دي مش رواية حفص، والنص على الشاشة برواية حفص — فيه كلمات بتتقري مختلف، وترقيم الآيات ممكن يختلف. اكتب الرواية في الوصف.',
+  ].filter(Boolean).join(' ');
+}
+
 function setupReciters() {
+  if (!MQ.savedList() && isMq(state.style.reciter)) $('#reciter-note').textContent = '⏳ بيجيب قايمة القرّاء…';
   renderReciters();
+  MQ.loadList().then(() => { renderReciters(); refreshPreview(); })
+    .catch(e => { if (!MQ_RECITERS.length) $('#reciter-note').textContent = '⚠️ قايمة mp3quran ماجتش: ' + e.message; });
+  $('#reciter-q').oninput = () => renderReciters();
+  // «اظبطها بإيدك»: نفس القارئ، بس السورة كاملة في كارت الآيات والتايم لاين
+  $('#reciter-fix').onclick = () => {
+    const r = findReciter(state.style.reciter), b = state.blocks[previewSegs[state.segIndex]?.bi], c = b?.type === 'quran' ? b : state.blocks.find(x => x.type === 'quran');
+    if (!c) { status('ضيف كارت آيات الأول.'); return; }
+    mqWant = r.mq?.id || null;
+    blocksEl.children[state.blocks.indexOf(c)]?.querySelector('[data-act=mp3q]')?.click();
+  };
   $('#reciter').onchange = () => {
     state.style.reciter = $('#reciter').value;
     renderReciters(); persist(); refreshPreview();
@@ -3740,12 +3788,19 @@ function setupReciters() {
     renderReciters(); persist(); refreshPreview();
   };
   let sample = null;
+  $('#reciter').onfocus = reciterNote; // السورة ممكن تكون اتغيّرت من الكارت
   $('#test-reciter').onclick = async () => {
     if (sample) { sample.pause(); sample = null; return; }
     const r = findReciter(state.style.reciter);
     const b = state.blocks.find(x => x.type === 'quran') || newQuranBlock(1, 1, 1);
-    const urls = ayahAudioUrls(r, b.surah, b.from, Q.globalAyah(b.surah, b.from));
-    sample = new Audio(urls[0]);
+    let urls = ayahAudioUrls(r, b.surah, b.from, Q.globalAyah(b.surah, b.from));
+    const p = sample = new Audio();
+    if (r.mq) {
+      status(`⏳ بيجيب عينة بصوت ${r.name}…`);
+      try { urls = await MQ.playable(urls); status(''); } catch (e) { if (sample === p) sample = null; showError(e); return; }
+      if (sample !== p) return;
+    }
+    sample.src = urls[0];
     sample.onended = () => { sample = null; };
     sample.play().catch(() => {
       showError(new Error('العينة مش شغالة للقارئ ده. ممكن الفولدر غلط أو الموقع واقف.'));
@@ -5347,7 +5402,7 @@ async function ayahDurations(surah, from, to) {
   };
   await Promise.all(Array.from({ length: 6 }, worker));
   let basmala = 0;
-  try { basmala = (await loadAudio(ayahAudioUrls(reciter, 1, 1, 1))).duration; } catch { /* اختياري */ }
+  try { basmala = (await loadAudio(basmalaUrls(reciter, surah))).duration; } catch { /* اختياري */ }
   return { durations: out, basmala };
 }
 

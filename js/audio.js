@@ -10,12 +10,14 @@ export async function decode(arrayBuffer) {
 }
 
 const audioCache = new Map();
+// روابط مش ملفات عادية (زي mp3q: آية من سورة على mp3quran.net) — الموديول صاحبها بيسجّل هنا طريقة تحميلها ← AudioBuffer
+export const SCHEMES = {};
 
 // تحميل وفك ملف صوت من أول رابط ينجح (مع كاش)
 export function loadAudio(urls) {
   const key = urls[0];
   if (!audioCache.has(key)) {
-    audioCache.set(key, fetchFirst(urls).then(decode).catch(e => { audioCache.delete(key); throw e; }));
+    audioCache.set(key, (SCHEMES[key.split(':')[0]]?.(key) || fetchFirst(urls).then(decode)).catch(e => { audioCache.delete(key); throw e; }));
   }
   return audioCache.get(key);
 }
