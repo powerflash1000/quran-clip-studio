@@ -8718,7 +8718,8 @@ async function measureReel(file) {
   try {
     await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('مقدرتش أقرا الفيديو ده — جرّب MP4')); });
     if (!Number.isFinite(v.duration)) { v.currentTime = 1e9; await wait('timeupdate'); }
-    const dur = v.duration, step = Math.max(0.4, Math.min(dur, 60) / 120);
+    // تسجيل الشاشة (webm) ساعات مدته مش مكتوبة فيه
+    const dur = Number.isFinite(v.duration) ? v.duration : file.secs || 0, step = Math.max(0.4, Math.min(dur, 60) / 120);
     const small = Object.assign(document.createElement('canvas'), { width: 24, height: 42 }), sg = small.getContext('2d', { willReadFrequently: true });
     const big = document.createElement('canvas'), k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
     big.width = Math.round(v.videoWidth * k) || 360; big.height = Math.round(v.videoHeight * k) || 640;
@@ -8806,14 +8807,34 @@ function setupAnalyze() {
   $('#ana-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) analyzeAndApply({ file: f }); };
   $('#ana-link').onclick = () => {
     const url = $('#ref-url').value.trim();
-    if (!/youtu\.?be/.test(url)) { $('#ana-status').textContent = 'اللينك بيشتغل ليوتيوب بس. لفيسبوك وتيك توك وإنستجرام: احفظ الفيديو وارفعه.'; return; }
+    if (!/youtu\.?be/.test(url)) { $('#ana-status').textContent = 'اللينك المباشر ليوتيوب بس. لفيسبوك وتيك توك وإنستجرام: دوس «🖥️ سجّل».'; return; }
     analyzeAndApply({ youtube: url });
   };
-  $('#ana-rec').onclick = () => { if (refRecFile) analyzeAndApply({ file: refRecFile }); else $('#ana-status').textContent = 'سجّل جزء من الشاشة الأول من «🎨 اعمل زيه» تحت.'; };
+  $('#ana-rec').onclick = () => recordThen($('#ana-status'), file => analyzeAndApply({ file }));
 }
 
 // ===== 📝 الكلام والصوت من الفيديو المرجعي =====
 let trOriginal = '', trQuran = [], trFile = null;
+// 🖥️ يعرض اللينك الملصوق، يسجّل الفيديو من الشاشة، وبعدين يبعته للتحليل أو التفريغ
+let refRecording = false;
+async function recordThen(st, use) {
+  if (refRecording) return;
+  if (!LLM.canReadMedia()) { st.textContent = '🔑 محتاج مفتاح Gemini (مجاني): ⚙️ الإعدادات ← ✨ مساعد الكتابة (Gemini) أو 🔊 صوت Gemini'; return; }
+  if ($('#ref-player').hidden && $('#ref-url').value.trim()) $('#ref-show').click();
+  const player = $('#ref-player');
+  if (!player.hidden) player.scrollIntoView({ block: 'center' });
+  const fr = $('#ref-frame'), shown = !player.hidden && fr?.getBoundingClientRect();
+  const hint = shown && shown.width > 60 ? { x: shown.left, y: shown.top, w: shown.width, h: shown.height } : null;
+  refRecording = true;
+  try {
+    const file = await SR.recordRegion({ host: $('#dlg-ref'), hint, onStatus: t => { st.textContent = t; } });
+    setRefFile(file);
+    st.scrollIntoView({ block: 'center' });
+    await use(file);
+  } catch (e) { st.textContent = '⚠️ ' + e.message; }
+  finally { refRecording = false; }
+}
+
 async function transcribeRef(src) {
   const st = $('#tr-status');
   if (!LLM.canReadMedia()) { st.textContent = '🔑 محتاج مفتاح Gemini (مجاني): ⚙️ الإعدادات ← ✨ مساعد الكتابة (Gemini) أو 🔊 صوت Gemini'; return; }
@@ -8822,7 +8843,9 @@ async function transcribeRef(src) {
   $('#tr-out').hidden = true;
   st.textContent = '⏳ بيسمع ويكتب الكلام…';
   try {
-    const r = await LLM.extractMedia(src.file ? await mediaFromFile(src.file) : src);
+    const media = src.file ? await mediaFromFile(src.file) : src;
+    if (src.file?.secs && !media.audio) throw new Error('التسجيل من غير صوت — سجّل تاني وعلّم «شارك صوت التاب».');
+    const r = await LLM.extractMedia(media);
     const speech = [], hadith = [];
     trQuran = [];
     for (const it of r.items) {
@@ -8859,9 +8882,10 @@ function setupTranscribe() {
   $('#tr-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) transcribeRef({ file: f }); };
   $('#tr-link').onclick = () => {
     const url = $('#ref-url').value.trim();
-    if (!/youtu\.?be/.test(url)) { $('#tr-status').textContent = 'اللينك بيشتغل ليوتيوب بس. لفيسبوك وتيك توك وإنستجرام: احفظ الفيديو وارفعه.'; return; }
+    if (!/youtu\.?be/.test(url)) { $('#tr-status').textContent = 'اللينك المباشر ليوتيوب بس. لفيسبوك وتيك توك وإنستجرام: دوس «🖥️ سجّل».'; return; }
     transcribeRef({ youtube: url });
   };
+  $('#tr-rec').onclick = () => recordThen($('#tr-status'), file => transcribeRef({ file }));
   $('#tr-clean').onclick = () => tidyRef(false);
   $('#tr-rephrase').onclick = () => tidyRef(true);
   $('#tr-orig').onclick = () => { $('#tr-text').value = trOriginal; };
