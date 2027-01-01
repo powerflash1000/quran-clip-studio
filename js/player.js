@@ -1,5 +1,5 @@
 // 🎵 كارت المشغّل: الآية (أو الحديث/الدعاء) جوه كارت شبه مشغّل الأغاني — الكلام ماشي بالعرض مع الصوت،
-// وفوقه شريط تقدّم ووقت، وتحته قلب واسم الحساب وأسهم. اختياري (style.player فاضي = مقفول).
+// وفوقه شريط تقدّم ووقت، وتحته قلب واسم المصدر وأسهم (علامة الحساب بتترسم برّه الكارت في slides.js). اختياري (style.player فاضي = مقفول).
 export const PLAYER_TONES = {
   '': 'من غير (الشكل العادي)',
   glass: '🤍 زجاج فاتح (زي الصورة)',
@@ -46,7 +46,7 @@ export function tapePos(seg, starts, total) {
   return sum / 15;
 }
 
-export function drawPlayer(ctx, W, H, seg, style, { R, unit, font, TF, handle }) {
+export function drawPlayer(ctx, W, H, seg, style, { R, unit, font, TF }) {
   const T = TONE[style.player] || TONE.glass;
   const portrait = H > W;
   const cw = R.w * (portrait ? 0.88 : 0.62), ch = Math.min(R.h * (portrait ? 0.14 : 0.24), cw * 0.3);
@@ -127,7 +127,7 @@ export function drawPlayer(ctx, W, H, seg, style, { R, unit, font, TF, handle })
   }
 
   if (felt) { label(); ctx.restore(); return; }
-  // تحت: ❤ عدد + اسم الحساب / المصدر ... ››
+  // تحت: ❤ عدد + المصدر ... ››
   const botY = y0 + ch * 0.86;
   ctx.font = `${small}px ${TF}`; ctx.textBaseline = 'middle';
   const hs = small * 0.95, hx = x0 + cw - pad - hs * 0.5;
@@ -140,7 +140,7 @@ export function drawPlayer(ctx, W, H, seg, style, { R, unit, font, TF, handle })
   ctx.fillStyle = T.soft; ctx.direction = 'ltr'; ctx.textAlign = 'right';
   const likes = String(style.playerLikes ?? '25');
   if (likes) ctx.fillText(likes, hx - hs * 0.75, botY);
-  const who = [seg.footer || '', handle ? `\u2066${handle}\u2069` : ''].filter(Boolean).join('  •  ');
+  const who = seg.footer || '';
   if (who) {
     ctx.font = `${small * 0.85}px ${TF}`; ctx.direction = 'rtl'; ctx.textAlign = 'center';
     let w = who; while (w.length > 4 && ctx.measureText(w).width > cw * 0.55) w = w.slice(0, -2);

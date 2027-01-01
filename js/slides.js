@@ -1133,8 +1133,9 @@ export function drawOverlay(ctx, W, H, seg, style) {
   // 🎵 كارت المشغّل (اختياري): الكلام سطر واحد ماشي بالعرض جوه كارت شبه مشغّل الأغاني
   if (style.player && seg.kind !== 'title' && !seg.counter) {
     const u = Math.min(W, H) / 1080, isQ = seg.kind === 'ayah' || seg.kind === 'basmala';
-    drawPlayer(ctx, W, H, seg, style, { R, unit: u, TF, handle: style.handle || '', font: s => isQ ? `${s}px ${QURAN_FONT}` : `${s}px ${TF}` });
-    if (framed) { ctx.translate(R.x, R.y); drawBrand(ctx, R.w, R.h, { ...style, handle: '' }, TF); } else drawBrand(ctx, W, H, { ...style, handle: '' }, TF);
+    // علامة الحساب بتترسم في مكانها اللي المستخدم اختاره (فوق الكارت لو اتقابلوا) — مش جوه الكارت
+    drawPlayer(ctx, W, H, seg, style, { R, unit: u, TF, font: s => isQ ? `${s}px ${QURAN_FONT}` : `${s}px ${TF}` });
+    if (framed) { ctx.translate(R.x, R.y); drawBrand(ctx, R.w, R.h, style, TF); } else drawBrand(ctx, W, H, style, TF);
     ctx.restore();
     return;
   }
