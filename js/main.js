@@ -2095,7 +2095,6 @@ function projectCredits() {
     else if (/رواه/.test(b.ref || '')) out.add(find(/hadith-api/));
   }
   if (blocks.some(b => b.type === 'hadith')) out.add(find(/hadith-api/));
-  if (blocks.some(b => b.audioMode === 'ai' || b.audioMode === 'gtts')) out.add('🔊 صوت قراءة الأدعية مولّد بالذكاء الاصطناعي');
   return [...out].filter(Boolean);
 }
 

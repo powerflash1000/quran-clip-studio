@@ -316,3 +316,5 @@ Speech dialog review: `SP.unmatchedWords(it)` flags heard words not found in the
 - Reference dialog: `recordThen()` in main.js — «سجّل وحلّل» / «سجّل وطلّع الكلام» show the pasted link, screen-record it (`screenrec.js`) and feed the file to analyze/transcribe. This covers Facebook/TikTok/Instagram links (only YouTube links can be sent to Gemini directly). Desktop Chrome/Edge only.
 
 - Player card (`player.js`): the account watermark is NOT drawn inside the card; `drawOverlay` draws it with `drawBrand` at the user's chosen position (felt/plush cards have no bottom row, so it used to vanish).
+
+- Publish descriptions and source lists no longer add an "AI-generated voice" line (owner's request). Don't add it back.
